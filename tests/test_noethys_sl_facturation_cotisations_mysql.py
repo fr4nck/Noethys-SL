@@ -107,6 +107,81 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
         self.assertEqual(self._compter("SELECT COUNT(*) FROM cotisations;"), 0)
 
 
+    def test_bug007_connexions_physiques_et_identite_des_propositions(self):
+        # Base jetable du fixture : aucune donnée ni serveur de production.
+        historique = [D(2023, 10, 7) + datetime.timedelta(weeks=j)
+                      for j in range(156)]
+        self.assertLess(historique[-1], D(2026, 10, 1))
+        sql = ("INSERT INTO consommations (IDindividu, IDactivite, date, IDunite, etat, "
+               "IDcompte_payeur) VALUES (%s, %s, %s, %s, %s, %s)")
+        db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
+        try:
+            self.assertEqual(db.echec, 0)
+            db.cursor.executemany(sql, [(100, 1, str(jour), 1, "present", 11)
+                                        for jour in historique])
+            db.Commit()
+        finally:
+            db.Close()
+
+        with RedirectionGestionDB(self._nom(self.base)):
+            ouvrir = GestionDB.GetConnexionReseau
+
+            def sans_pool(nomFichier="", pooling=True):
+                # Mesurer les ouvertures PHYSIQUES, même avec mysql.connector.
+                return ouvrir(nomFichier, pooling=False)
+
+            with mock.patch.object(GestionDB, "GetConnexionReseau",
+                                   side_effect=sans_pool) as anciennes:
+                reference = E._proposer(D(2026, 10, 1), D(2026, 10, 31),
+                                        D(2026, 10, 19), D(2026, 10, 19), [1], None)
+            with mock.patch.object(GestionDB, "GetConnexionReseau",
+                                   wraps=ouvrir) as nouvelles:
+                resultat = self._proposer()
+            self.assertEqual(resultat, reference)
+            self.assertGreater(anciennes.call_count, 300)
+            self.assertEqual(nouvelles.call_count, 1)
+            self.assertIs(nouvelles.call_args.args[1], False)
+            self.assertEqual(resultat["propositions"], [])
+            self.assertEqual(resultat["a_verifier"][0]["motif"],
+                             "premiere_participation_anterieure")
+            print("BUG-007 MySQL: %d participations, %d -> %d connexions physiques"
+                  % (len(historique) + 1, anciennes.call_count, nouvelles.call_count))
+
+        n = 30
+        db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
+        try:
+            self.assertEqual(db.echec, 0)
+            c = db.cursor
+            c.executemany("INSERT INTO familles (IDfamille) VALUES (%s)",
+                          [(1000 + i,) for i in range(n // 2)])
+            c.executemany("INSERT INTO comptes_payeurs (IDcompte_payeur, IDfamille) VALUES (%s, %s)",
+                          [(2000 + i, 1000 + i) for i in range(n // 2)])
+            c.executemany("INSERT INTO individus (IDindividu, nom, prenom, IDcivilite) VALUES (%s, %s, %s, %s)",
+                          [(10000 + i, "TEST", str(i), 1) for i in range(n)])
+            c.executemany("INSERT INTO rattachements (IDfamille, IDindividu, IDcategorie, titulaire) VALUES (%s, %s, %s, %s)",
+                          [(1000 + i // 2, 10000 + i, 2, 0) for i in range(n)])
+            dates = historique + [D(2026, 10, 7)]
+            c.executemany(sql, [(10000 + i, 1, str(jour), 1, "present", 2000 + i // 2)
+                                for i in range(n) for jour in dates])
+            db.Commit()
+        finally:
+            db.Close()
+        with RedirectionGestionDB(self._nom(self.base)):
+            with mock.patch.object(GestionDB, "GetConnexionReseau",
+                                   wraps=GestionDB.GetConnexionReseau) as ouvertures:
+                resultat = self._proposer()
+            self.assertEqual(ouvertures.call_count, 1)
+            self.assertIs(ouvertures.call_args.args[1], False)
+            self.assertEqual(resultat["propositions"], [])
+            self.assertEqual(len(resultat["a_verifier"]), n + 1)
+            self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
+                                for x in resultat["a_verifier"]))
+        self.assertEqual(self._compter("SELECT COUNT(*) FROM cotisations;"), 0)
+        self.assertEqual(self._compter("SELECT COUNT(*) FROM prestations;"), 0)
+        print("BUG-007 MySQL charge: %d participations, une connexion physique"
+              % ((n + 1) * (len(historique) + 1)))
+
+
     def _lot_mysql_preparer(self):
         db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
         try:
