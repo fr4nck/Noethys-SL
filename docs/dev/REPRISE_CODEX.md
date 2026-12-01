@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## HOTFIX Windows — circuit de dépannage ciblé (01/12/2026)
+
+Workflow `.github/workflows/noethys-sl-hotfix-windows.yml`, branche canonique `wx`, déclenchement explicite par message de commit `[hotfix]`. Le profil initial est facturation / commandes repas. Référence par défaut : construction RC11.1 du 16/11/2026, commit `1f95d8a7ce841c92f552dfbee73c145a083c782e`. La recette RC complète reste indépendante et inchangée. Aucun nouveau code applicatif dans ce jalon de CI ; candidat RC11.2 sur la base de `7b54a89829887cd090126100f5c686a7a643ae17`. Le Hotfix ne vaut pas validation exhaustive ni autorisation de production. Voir [procédure Hotfix](HOTFIX_WINDOWS.md). REPRISE=BLOCKED tant que les artefacts vérifiés ne sont pas disponibles.
+
 ## RC11.2 — correctifs bloquants BUG-005 et BUG-007 (01/12/2026)
 
 Base wx : 68127085057a4f197801fe3b474c95e478e3af1b. Construction RC11.1 de référence : 1f95d8a7ce841c92f552dfbee73c145a083c782e (run 43951042067). Aucun retour à main RC4. Comparaison des fichiers concernés main/wx/qt : main d1020dbae9771eefadd561ecdd2277a7e034c97d ; qt 57faaac590d774443c3cac92fbba5ff2ca617580. Les fichiers d'échéances et les tests SQLite sont identiques avant correction ; Adhesions.py et la commande de repas divergent, donc adaptation ciblée sur wx. Pas de merge global ni suppression de WIP.
