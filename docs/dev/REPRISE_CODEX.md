@@ -1,5 +1,16 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## Prochain candidat wx — affichage Connecthys et BUG-009 (01/12/2026)
+
+Sources wx `b1a24c9bffe573f1230af6fe53ab166ca1762fe3`, main `8e60674f180676eecc6098014c5e90fda68978d0`, qt `ea441d12f8931a176b46b68316fec1a458841571`.
+
+- 003/004 : modifications d'affichage présentes depuis `ad876334435d63b1fbbfdb1e3a87a6ed97e01135`. Recette Windows du véritable exécutable sur `ede2dd27098615664402fcbbdfac267997624ebf`, run [46681427948](https://github.com/fr4nck/Noethys-SL/actions/runs/46681427948) : 5 tests graphiques wx PASS, traitement Connecthys installé PASS. Les 5 tests de description SQLite passent également sur le SHA wx actuel. Libellés réels des sites PMSL et recette opérateur sur copie isolée restant à vérifier ; aucun changement de traitement ou de décision manuelle.
+- BUG-008 : même run, fermeture normale et zéro processus résiduel après les PDF et le scénario Connecthys. L'opérateur rapporte zéro processus après fermeture RC11.2. Cause de l'incident initial non identifiée ; aucune correction applicative revendiquée, anomalie à surveiller.
+- BUG-009 : contrôle annuel MySQL fictif PASS sur wx [46686012904](https://github.com/fr4nck/Noethys-SL/actions/runs/46686012904), main 46686231739 et qt 46686246995. Extension excluant les cotisations non facturées hors année et leurs reports, sans modifier les écritures ni les dettes déjà facturées : 8 tests BUG-009 (5 échéances, 3 facturation) PASS sur wx, run [46687275156](https://github.com/fr4nck/Noethys-SL/actions/runs/46687275156) (2 538 tests, 58 ignorés, zéro échec). CI rapide main 46687133582 PASS ; qualification Qt finale non confirmée.
+- RC11.2 classique 46673714727 et Hotfix 46674492871 PASS ; facturation réussie signalée par l'opérateur. Les ajustements 003/004 et BUG-009 ne figurent pas dans ces binaires.
+
+Suite : candidat Windows RC11.3 envisagé sur wx avec 003/004 et BUG-009, conservation BUG-005/007 et contrôles de fermeture renforcés. La chaîne Hotfix initiale, limitée facturation/repas, ne doit pas être contournée pour intégrer Connecthys. Le nouveau packaging complet est à déclencher lors de la demande de qualification ; pas de publication stable, de migration ou de déploiement. Restent hors périmètre : 001 listes de diffusion et archives, 002 éditeur e-mails, 006 quantités sans porc, adaptation de la matrice Océane des vacances. REPRISE=BLOCKED pour la prochaine RC tant que ses binaires, empreintes et recette opérateur ne sont pas disponibles.
+
 ## BUG-009 — cotisations anciennes déjà enregistrées (01/12/2026)
 
 Source commune 8e60674f180676eecc6098014c5e90fda68978d0 ; base wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14. Validation direction : exclusion des cotisations non facturées hors année facturable et de leurs reports, sans effacer les prestations, les dettes déjà facturées ou le solde global. Adaptation limitée à GetDonnees, conservation du lecteur wx et du moteur d'émission existants. Voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md). Nouvelle recette SQLite intégrée à la CI rapide. REPRISE=BLOCKED tant que cette recette n'est pas validée. Pas de nouvelle RC ni déploiement.
