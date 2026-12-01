@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 28/10/2026
 
+## BUG-007 / BUG-009 — socle facturation Qt (01/12/2026)
+
+Base qt 57faaac590d774443c3cac92fbba5ff2ca617580 ; source wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14 ; main de comparaison 6abfa255c3a0c4dee0375c5c42afbf121a5218f3. Blobs et sections de configuration/lecture comparés avant propagation. Reprise ciblée de la connexion de lecture unique du BUG-007 et de la borne annuelle validée BUG-009 (voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md)). Conservation des autres sections de UTILS_Adhesions et des tests propres à Qt ; aucune fusion globale, ni modification GUI. Les deux corrections sont intégrées aux sources Qt, non qualifiées. Aucune publication. REPRISE=BLOCKED en attente des preuves de recette.
+
 ## FACT-COT — contrôle des cotisations non coercitif (10/11/2026)
 
 **Demande terrain :** erreur MySQL 2005 / 11001 lors de la facturation de

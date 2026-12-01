@@ -315,7 +315,7 @@ def ActualiserActivitesApresInscription(IDinscription, date_reference=None,
 
 
 
-def ResoudreConfiguration(IDtype_cotisation=None, IDunite_cotisation=None):
+def ResoudreConfiguration(IDtype_cotisation=None, IDunite_cotisation=None, lire=None):
     """ Résout le type et l'unité d'adhésion.
 
     - sans argument : le type "individu" marqué par défaut (exactement un),
@@ -325,7 +325,8 @@ def ResoudreConfiguration(IDtype_cotisation=None, IDunite_cotisation=None):
     Lève ConfigurationAdhesionInvalide si le choix est absent ou ambigu, si
     le type n'est pas individuel, ou si l'unité n'a pas de durée glissante
     (une unité à dates fixes ne peut pas porter la règle des 12 mois). """
-    types = _lire("SELECT IDtype_cotisation, nom, type, carte, defaut FROM types_cotisations;")
+    lire = _lire if lire is None else lire
+    types = lire("SELECT IDtype_cotisation, nom, type, carte, defaut FROM types_cotisations;")
     if IDtype_cotisation is None:
         candidats = [t for t in types if t[2] == "individu" and t[4] == 1]
         if len(candidats) != 1:
@@ -342,7 +343,7 @@ def ResoudreConfiguration(IDtype_cotisation=None, IDunite_cotisation=None):
     if categorie_type != "individu":
         raise ConfigurationAdhesionInvalide(u"Le type de cotisation %s n'est pas individuel." % ID_type)
 
-    unites = _lire("""SELECT IDunite_cotisation, nom, montant, label_prestation, defaut, duree
+    unites = lire("""SELECT IDunite_cotisation, nom, montant, label_prestation, defaut, duree
     FROM unites_cotisations WHERE IDtype_cotisation=%d ORDER BY IDunite_cotisation;""" % ID_type)
     if IDunite_cotisation is None:
         unites_duree = [u for u in unites if u[5]]
@@ -376,19 +377,31 @@ def ResoudreConfiguration(IDtype_cotisation=None, IDunite_cotisation=None):
     }
 
 
-def GetActivitesConcernees(IDtype_cotisation):
+def GetActivitesConcernees(IDtype_cotisation, lire=None):
     """ Activités qui exigent ce type d'adhésion (`cotisations_activites`). """
-    lignes = _lire("SELECT DISTINCT IDactivite FROM cotisations_activites WHERE IDtype_cotisation=%d;" % IDtype_cotisation)
+    lire = _lire if lire is None else lire
+    lignes = lire("SELECT DISTINCT IDactivite FROM cotisations_activites WHERE IDtype_cotisation=%d;" % IDtype_cotisation)
     return sorted(ligne[0] for ligne in lignes if ligne[0] is not None)
 
 
 # ------------------------------------------------------------------ adhésions
 
-def GetAdhesions(IDindividu, IDtype_cotisation):
-    """ Toutes les adhésions de ce type pour cet individu, triées par début. """
-    lignes = _lire("""SELECT IDcotisation, date_debut, date_fin, IDprestation, observations, IDunite_cotisation
-    FROM cotisations WHERE IDindividu=%d AND IDtype_cotisation=%d
-    ORDER BY date_debut, IDcotisation;""" % (IDindividu, IDtype_cotisation))
+def GetAdhesions(IDindividu, IDtype_cotisation, lire=None, *, depuis=None, jusqu_a=None):
+    """Adhésions triées par début ; sans bornes, historique intégral.
+
+    Les bornes sélectionnent les périodes qui intersectent la fenêtre.
+    Une adhésion antérieure encore valide ou une adhésion future
+    chevauchante restent visibles. Ne pas masquer les dates NULL.
+    """
+    lire = _lire if lire is None else lire
+    conditions = ""
+    if depuis is not None:
+        conditions += " AND (date_fin >= '%s' OR date_fin IS NULL)" % _en_date(depuis)
+    if jusqu_a is not None:
+        conditions += " AND (date_debut <= '%s' OR date_debut IS NULL)" % _en_date(jusqu_a)
+    lignes = lire("""SELECT IDcotisation, date_debut, date_fin, IDprestation, observations, IDunite_cotisation
+    FROM cotisations WHERE IDindividu=%d AND IDtype_cotisation=%d%s
+    ORDER BY date_debut, IDcotisation;""" % (IDindividu, IDtype_cotisation, conditions))
     return [{
         "IDcotisation": IDcotisation,
         "date_debut": _en_date(date_debut),
@@ -535,17 +548,19 @@ class TitulaireAmbigu(Exception):
 
 
 class _Lecteur(object):
-    """ Interface ExecuterReq/ResultatReq pour des lectures ponctuelles. """
+    """ Interface de lecture stricte, ponctuelle ou partagée par un traitement. """
 
-    def __init__(self):
+    def __init__(self, lire=None):
         self._req = None
+        self._lecture = lire
 
     def ExecuterReq(self, req):
         self._req = req
         return 1
 
     def ResultatReq(self):
-        return _lire(self._req)
+        lire = _lire if self._lecture is None else self._lecture
+        return lire(self._req)
 
 
 def _StructureDeFamille(acces, IDfamille):
