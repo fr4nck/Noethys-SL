@@ -36,6 +36,7 @@ sortie.mkdir(parents=True, exist_ok=True)
 
 import pywinauto
 from pywinauto import Desktop, mouse, keyboard
+from _recette_processus_windows import attendre_aucun, processus_restants
 
 DATE = "2026-10-15"
 INSCRIPTION = 1
@@ -257,8 +258,39 @@ def valider_saisie(auto=True):
     if not lire()["consommations"]:
         raise AssertionError("Aucune consommation enregistree apres clic automatique")
     print("E2E_CLIC_AUTOMATIQUE_PASS",flush=True)
+    return main, liste, demande
 
 
+def fermer_normalement(main, liste, demande):
+    """Fermer les dialogues puis la fenêtre principale comme l'utilisateur."""
+    cliquer(demande, "Fermer")
+    liste = attendre(proc.pid, "Traitement des demandes", limite=12, exclure="[")
+    cliquer(liste, "Fermer")
+    # Envoyer WM_CLOSE, sans bloquer le pilote sur un rappel de sauvegarde.
+    print("FERMETURE_AVANT_PID_PPID", processus_restants(exe), flush=True)
+    main.post_message(0x0010)
+    limite = time.monotonic() + 40
+    rappel_traite = False
+    while proc.poll() is None and time.monotonic() < limite:
+        for titre, classe, handle, fenetre in liste_fenetres(proc.pid):
+            # Uniquement ce rappel connu, sur la base de recette fictive.
+            # Ne jamais confirmer une erreur, une écriture ou une synchro.
+            if titre == "Rappel de sauvegarde" and not rappel_traite:
+                cliquer(fenetre, "Pas maintenant")
+                rappel_traite = True
+        time.sleep(0.25)
+    if proc.poll() is None:
+        print("FERMETURE_FENETRES_RESTANTES",
+              [(a,b,h) for a,b,h,_ in liste_fenetres(proc.pid)], flush=True)
+        print("FERMETURE_PID_PPID_RESTANTS", processus_restants(exe), flush=True)
+        raise AssertionError("Fermeture normale de la fenêtre hors délai")
+    if proc.returncode != 0:
+        raise AssertionError("Code de sortie après fermeture : %s" % proc.returncode)
+    attendre_aucun(exe, "apres_traitement_connecthys")
+    print("FERMETURE_NORMALE_INSTALLEE_PASS", flush=True)
+
+
+attendre_aucun(exe, "avant_recette_connecthys")
 preparer()
 proc=None
 try:
@@ -268,14 +300,19 @@ try:
     env["NOETHYS_DIAGNOSTIC_DELAI_PILES"]="15"
     env["NOETHYS_SL_RECETTE_CONNECTHYS_DIAGNOSTIC"]="1"
     proc=subprocess.Popen([str(exe)],cwd=str(exe.parent),env=env)
-    valider_saisie()
+    main, liste, demande = valider_saisie()
+    fermer_normalement(main, liste, demande)
 finally:
-    if proc is not None:
+    # Nettoyage uniquement APRES échec, exclusivement le processus Popen
+    # appartenant à la fixture. Jamais un critère de réussite.
+    if proc is not None and proc.poll() is None:
+        print("NETTOYAGE_RECETTE_APRES_ECHEC", proc.pid, flush=True)
         try:
             proc.terminate()
             proc.wait(timeout=10)
-        except Exception:
+        except subprocess.TimeoutExpired:
             proc.kill()
+            proc.wait(timeout=10)
     print("SQL_FINAL",lire(),flush=True)
     # Journal redirige par le vrai Noethys.exe dans le Portable FICTIF.
     # Ne jamais extraire de journal depuis un profil utilisateur reel.

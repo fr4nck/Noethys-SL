@@ -43,6 +43,8 @@ def verifier():
     # son indicateur WINENV est calcule pour un environnement virtuel
     # fictif et le moteur Windows substitue python.exe a Noethys.exe.
     from multiprocessing import popen_spawn_win32
+    from _recette_processus_windows import attendre_aucun
+    attendre_aucun(executable, "avant_recette_pdf")
     import _garde_reseau
     import wx
     print("UI432K_INSTALLE_ETAPE imports", flush=True)
@@ -137,6 +139,7 @@ def verifier():
                                         base.chemin, delai=90, donnees_pretes=True))
                         finally:
                             os.chdir(str(dossier_initial))
+                        attendre_aucun(executable, "apres_pdf_" + suffixe)
                         print("UI432K_INSTALLE_ETAPE enfant_termine_" + suffixe, flush=True)
 
                     ancien = Path(reference).read_bytes()
