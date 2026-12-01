@@ -249,23 +249,36 @@ class DocumentsRestaurateurTests(unittest.TestCase):
                 patch.object(SimpleDocTemplate, "build", capture_story):
             return self.module.Dialog.CreationPDF(fake, nomDoc=str(chemin), afficherDoc=False)
 
-    def test_pdf_reel_quatre_categories_par_site_et_service(self):
+    def test_pdf_historique_unique_et_quatre_categories_validees(self):
         fake, _d = self.commande()
         with tempfile.TemporaryDirectory(prefix="noethys-repas-fictif-") as tmp:
             chemin = Path(tmp) / "commande.pdf"
             tableaux = []
             champs = self.exporter(fake, chemin, tableaux)
             self.assertTrue(chemin.read_bytes().startswith(b"%PDF-"))
-            recap = tableaux[-1]
-            self.assertEqual(recap[0][6:], [u"Standard", u"Sans porc", u"Végétarien", u"Non renseigné", u"Total"])
-            self.assertNotIn(u"Dont sans porc", recap[0])
-            self.assertEqual(recap[1], ["04/11/2026", "Site A / midi", "18", "32", "3/1/1", "37",
-                                        "42", "8", "5", "0", "55"])
-            self.assertEqual(recap[2], ["04/11/2026", "Site B / soir", "0", "3", "0/0/0", "3",
-                                        "2", "0", "0", "1", "3"])
-            self.assertEqual((champs["{REPAS_TOTAL}"], champs["{REPAS_VEGETARIEN}"]), ("58", "5"))
-            texte = " ".join(c for ligne in recap for c in ligne)
-            self.assertNotIn("FICTIF", texte)  # aucune donnee nominative
+            # BUG-005 : bandeau historique + tableau de commande seulement.
+            # Les quantites et les categories doivent rester toutes exactes.
+            self.assertEqual(len(tableaux), 2)
+            self.assertEqual(tableaux[0][0][0], "Commande des repas")
+            tableau = tableaux[1]
+            self.assertEqual(tableau[0], ["Date"] + [
+                "C%d" % (i + 1) for i in range(len(CELLULES))])
+            self.assertEqual(len(tableau), 3)
+            self.assertEqual(tableau[1][1:], [str(v) for _r, _s, _sv, v in CELLULES])
+            self.assertEqual(tableau[2][1:], [str(v) for _r, _s, _sv, v in CELLULES])
+            resume = fake._controle_repas_snapshot
+            self.assertEqual([(e["site"], e["service"], e["totaux"]["total_repas"],
+                               tuple(e["regimes"][c] for c in
+                                     ("standard", "sans_porc", "vegetarien", "non_renseignes")))
+                              for e in resume],
+                             [("Site A", "midi", 55, (42, 8, 5, 0)),
+                              ("Site B", "soir", 3, (2, 0, 0, 1))])
+            self.assertEqual({k: v for k, v in champs.items() if k.startswith("{REPAS_")}, {
+                "{REPAS_TOTAL}": "58", "{REPAS_6_PLUS}": "40", "{REPAS_ADULTES}": "5",
+                "{REPAS_STANDARD}": "44", "{REPAS_SANS_PORC}": "8",
+                "{REPAS_VEGETARIEN}": "5", "{REPAS_NON_RENSEIGNE}": "1"})
+            texte = " ".join(c for ligne in tableau for c in ligne)
+            self.assertNotIn("FICTIF", texte)
 
     def test_brouillon_email_meme_jeu_que_le_pdf_sans_smtp(self):
         from Dlg import DLG_Mailer, DLG_Options_impression_pdf
