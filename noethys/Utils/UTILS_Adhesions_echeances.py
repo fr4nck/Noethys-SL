@@ -21,14 +21,15 @@ def _fenetre(date_debut, date_fin, date_reference):
     return debut, fin, jour, min(jour, fin)
 
 
-def _participants(debut, limite, activites, compte_payeur=None):
+def _participants(debut, limite, activites, compte_payeur=None, lire=None):
+    lire = A._lire if lire is None else lire
     liste = A._liste_sql(activites)
     filtre_payeur_c = (" AND IDcompte_payeur=%d" % int(compte_payeur)) if compte_payeur is not None else ""
-    conso = A._lire("""SELECT DISTINCT IDindividu FROM consommations
+    conso = lire("""SELECT DISTINCT IDindividu FROM consommations
     WHERE IDindividu IS NOT NULL AND IDactivite IN %s
     AND etat IN ('reservation', 'present') AND date>='%s' AND date<='%s'%s;"""
                     % (liste, debut, limite, filtre_payeur_c))
-    presta = A._lire("""SELECT DISTINCT IDindividu FROM prestations
+    presta = lire("""SELECT DISTINCT IDindividu FROM prestations
     WHERE IDindividu IS NOT NULL AND IDactivite IN %s
     AND categorie='consommation' AND date>='%s' AND date<='%s'%s
     AND NOT EXISTS (SELECT 1 FROM consommations c
@@ -43,31 +44,82 @@ def Proposer(date_debut, date_fin, date_reference=None, liste_activites=None,
              IDcompte_payeur=None):
     """Liste les créations proposées, sans écriture. Refuse tout jour à venir.
 
-    Les séquences plus anciennes sont examinées : on bloque une création
-    si elle masquerait un premier passage non couvert avant le début
-    sélectionné (la période doit être élargie ou examinée manuellement).
+    BUG-009 : au plus l'année civile de la dernière date facturable
+    (min(date_fin, date_reference)), même si des prestations antérieures
+    sont incluses. Dans cette seule année, un premier passage non couvert
+    avant le début sélectionné reste à vérifier manuellement. Les adhésions
+    déjà valides et les chevauchements restent contrôlés.
     """
     debut, fin, jour, limite = _fenetre(date_debut, date_fin, date_reference)
+    if limite < debut:
+        return _proposer(debut, fin, jour, limite, liste_activites, IDcompte_payeur)
+
+    # Une seule connexion physique de lecture par tentative. Ne pas dépendre
+    # du pooling (MySQLdb ne le gère pas) ni conserver de cache entre deux
+    # aperçus, ou entre l'aperçu et la revalidation avant les écritures.
+    # Sur rupture reconnue, reprendre au plus une fois TOUT le contrôle
+    # avec une nouvelle connexion : jamais mélanger deux résultats partiels.
+    for tentative in range(2):
+        DB = A.GestionDB.DB(pooling=False)
+        try:
+            def lire(req):
+                return A._lire_sur_connexion(DB, req)
+
+            cache_titulaires = {}
+
+            def lire_titulaire(req):
+                # Clé : SQL complet, incluant IDinscription, IDcompte_payeur,
+                # IDindividu ou IDfamille selon la recherche. Ne jamais
+                # confondre deux participations d'un individu multi-payeur.
+                # Mémoriser seulement les lectures réussies, même vides.
+                if req not in cache_titulaires:
+                    cache_titulaires[req] = tuple(lire(req))
+                return cache_titulaires[req]
+
+            return _proposer(debut, fin, jour, limite, liste_activites,
+                             IDcompte_payeur, lire=lire,
+                             acces=A._Lecteur(lire),
+                             acces_titulaire=A._Lecteur(lire_titulaire))
+        except Exception as exc:
+            erreur = (getattr(DB, "derniere_erreur_sql", None)
+                      or getattr(DB, "erreur", None) or exc)
+            if (tentative != 0 or not getattr(DB, "isNetwork", False)
+                    or A._code_erreur_sql(erreur) not in A._CODES_SQL_RECONNEXION):
+                raise
+        finally:
+            DB.Close()
+
+
+def _proposer(debut, fin, jour, limite, liste_activites, IDcompte_payeur,
+              lire=None, acces=None, acces_titulaire=None):
+    """Contrôle annuel borné ; lecteurs optionnels pour la recette."""
     resultat = {"date_debut": debut, "date_fin": fin, "date_reference": jour,
                 "date_limite": limite, "propositions": [], "a_verifier": [],
                 "IDcompte_payeur": IDcompte_payeur}
     if limite < debut:
         return resultat
-    config = A.ResoudreConfiguration()
-    liees = set(A.GetActivitesConcernees(config["IDtype_cotisation"]))
+    # Une facture de décembre préparée en janvier reste rattachée à
+    # décembre. Les anciennes prestations restent facturables sans
+    # déclencher une régularisation des adhésions des années précédentes.
+    borne_annee = datetime.date(limite.year, 1, 1)
+    debut_controle = max(debut, borne_annee)
+    config = A.ResoudreConfiguration(lire=lire)
+    liees = set(A.GetActivitesConcernees(config["IDtype_cotisation"], lire=lire))
     retenues = sorted(liees.intersection(set(int(x) for x in liste_activites))
                      if liste_activites is not None else liees)
     resultat["activites"] = retenues
     if not retenues:
         return resultat
     groupes = {}
-    for IDindividu in _participants(debut, limite, retenues, IDcompte_payeur):
-        # La recherche historique évite la datation fausse d'une adhésion.
-        participations = A.GetParticipations(IDindividu, retenues, datetime.date(1900, 1, 1), limite)
+    for IDindividu in _participants(debut_controle, limite, retenues, IDcompte_payeur, lire=lire):
+        # Relire les passages précédant le mois sélectionné, mais seulement
+        # ceux de la même année. Les deux SELECT sont bornés en SQL.
+        participations = A.GetParticipations(IDindividu, retenues, borne_annee,
+                                              limite, acces=acces)
         for p in participations:
             if IDcompte_payeur is not None and p.get("IDcompte_payeur") != IDcompte_payeur:
                 continue
-            titulaire = A.ResoudreTitulaire(IDindividu, p)
+            titulaire = A.ResoudreTitulaire(IDindividu, p, acces=acces_titulaire)
             if titulaire["motif"]:
                 resultat["a_verifier"].append({"IDindividu": IDindividu, "date": p["date"],
                                                "motif": titulaire["motif"]})
@@ -75,15 +127,19 @@ def Proposer(date_debut, date_fin, date_reference=None, liste_activites=None,
             cle = titulaire["IDtitulaire"]
             groupes.setdefault(cle, []).append((IDindividu, p, titulaire))
 
+    # Les durées configurées sont positives ou nulles. La fin calculée
+    # à la dernière date facturable borne toutes les créations possibles.
+    fin_chevauchement = A.CalculerDateFin(limite, config["duree"]) if groupes else limite
     for IDtitulaire, tuples in sorted(groupes.items()):
         # Une cotisation par titulaire et non par section, activité ou groupe.
         tuples.sort(key=lambda x: (x[1]["date"], x[0], x[1]["id"]))
-        adhesions = A.GetAdhesions(IDtitulaire, config["IDtype_cotisation"])
+        adhesions = A.GetAdhesions(IDtitulaire, config["IDtype_cotisation"], lire=lire,
+                                    depuis=borne_annee, jusqu_a=fin_chevauchement)
         for IDindividu, participation, titulaire in tuples:
             jour_p = participation["date"]
             if any(A._est_valide(a, jour_p) for a in adhesions):
                 continue
-            if jour_p < debut:
+            if jour_p < debut_controle:
                 resultat["a_verifier"].append({
                     "IDindividu": IDindividu, "IDtitulaire": IDtitulaire,
                     "date": jour_p, "motif": "premiere_participation_anterieure"})

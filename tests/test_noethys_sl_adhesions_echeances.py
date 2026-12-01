@@ -131,6 +131,83 @@ class EcheancesTests(unittest.TestCase):
             self.assertIn("premiere_participation_anterieure",
                           [a["motif"] for a in p["a_verifier"]])
 
+    def test_bug009_anciens_passages_ignores_meme_avec_prestations_anterieures(self):
+        with Env() as e:
+            e.conso(100, D(2023, 5, 10))
+            e.conso(100, D(2025, 12, 31))
+            e.prestation(100, D(2025, 12, 30))
+            e.conso(200, D(2025, 12, 31), payeur=12)
+            e.adhesion(100, D(2024, 1, 1), D(2025, 1, 1))
+            cid = e.conso(100, D(2026, 9, 5))
+            for debut in (D(2026, 9, 1), D(2023, 1, 1)):
+                with self.subTest(debut=debut):
+                    with patch.object(A, "GetParticipations", wraps=A.GetParticipations) as lire:
+                        p = self.proposer(debut=debut)
+                    self.assertEqual(p["a_verifier"], [])
+                    self.assertEqual(len(p["propositions"]), 1)
+                    self.assertEqual(p["propositions"][0]["participation"]["id"], cid)
+                    self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 9, 5))
+                    self.assertEqual(p["propositions"][0]["date_fin"], D(2027, 9, 5))
+                    self.assertEqual(lire.call_count, 1)
+                    self.assertEqual(lire.call_args.args[2:4], (D(2026, 1, 1), D(2026, 9, 30)))
+            self.assertEqual(e.compte("cotisations"), 1)
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+            self.assertEqual(e.lire("SELECT date_debut FROM cotisations ORDER BY date_debut;"),
+                             [("2024-01-01",), ("2026-09-05",)])
+
+    def test_bug009_adhesion_anterieure_encore_valide_et_borne_inclusive(self):
+        with Env() as e:
+            e.conso(100, D(2024, 12, 31))
+            e.adhesion(100, D(2025, 9, 5), D(2026, 9, 5))
+            e.conso(100, D(2026, 9, 5))
+            p = self.proposer()
+            self.assertEqual(p["propositions"], [])
+            self.assertEqual(p["a_verifier"], [])
+            e.conso(100, D(2026, 9, 6))
+            p = self.proposer()
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 9, 6))
+            self.assertEqual(p["propositions"][0]["date_fin"], D(2027, 9, 6))
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+            self.assertEqual(e.compte("cotisations"), 2)
+
+    def test_bug009_decembre_facture_en_janvier_reste_dans_annee_facturee(self):
+        with Env() as e:
+            e.conso(100, D(2024, 12, 31))
+            e.conso(100, D(2025, 12, 15))
+            e.conso(100, D(2026, 1, 5))
+            p = self.proposer(D(2025, 12, 1), D(2025, 12, 31), ref=D(2026, 1, 10))
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(len(p["propositions"]), 1)
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2025, 12, 15))
+            self.assertEqual(p["propositions"][0]["date_prestation"], D(2025, 12, 31))
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+
+    def test_bug009_periode_deux_ans_seule_derniere_annee_facturable(self):
+        with Env() as e:
+            e.conso(100, D(2025, 12, 15))
+            e.conso(100, D(2026, 1, 5))
+            p = self.proposer(D(2025, 12, 1), D(2026, 1, 31), ref=D(2026, 1, 10))
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(len(p["propositions"]), 1)
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 1, 5))
+            self.assertEqual(p["propositions"][0]["date_prestation"], D(2026, 1, 10))
+
+    def test_bug009_lecture_cotisations_seules_periodes_intersectees(self):
+        with Env() as e:
+            ancien = e.adhesion(100, D(2023, 1, 1), D(2024, 1, 1))
+            valide = e.adhesion(100, D(2025, 1, 1), D(2026, 1, 1))
+            futur = e.adhesion(100, D(2027, 1, 1), D(2028, 1, 1))
+            eloigne = e.adhesion(100, D(2029, 1, 1), D(2030, 1, 1))
+            self.assertEqual({x["IDcotisation"] for x in A.GetAdhesions(100, 1)},
+                             {ancien, valide, futur, eloigne})
+            filtre = A.GetAdhesions(100, 1, depuis=D(2026, 1, 1), jusqu_a=D(2027, 9, 30))
+            self.assertEqual({x["IDcotisation"] for x in filtre}, {valide, futur})
+            e.conso(100, D(2026, 9, 5))
+            p = self.proposer()
+            self.assertEqual(p["propositions"], [])
+            self.assertEqual([x["motif"] for x in p["a_verifier"]], ["chevauchement"])
+
     def test_annulation_apres_apercu_empeche_toute_creation(self):
         with Env() as e:
             conso = e.conso(100, D(2026, 9, 5))
@@ -406,6 +483,182 @@ class LecturesAdhesionsStrictes(unittest.TestCase):
 
         with patch.object(A.GestionDB, "DB", return_value=DBFactice()):
             self.assertEqual(A._lire("SELECT 1;"), [])
+
+
+
+class ConnexionCollectiveTests(unittest.TestCase):
+    """Recette BUG-007 : uniquement la base SQLite fictive de Env."""
+    DEBUT = D(2026, 9, 1)
+    FIN = D(2026, 9, 30)
+
+    def proposer(self, payeur=None):
+        return E.Proposer(self.DEBUT, self.FIN, JOUR, [1, 2], payeur)
+
+    def reference(self, payeur=None):
+        # Même algorithme, lectures ponctuelles historiques (sans cache).
+        return E._proposer(self.DEBUT, self.FIN, JOUR, self.FIN, [1, 2], payeur)
+
+    def test_equivalence_collective_individuelle_multi_payeur_et_structure(self):
+        with Env() as e:
+            e.base.inserer("inscriptions",
+                           ["IDinscription", "IDindividu", "IDactivite", "IDcompte_payeur"],
+                           [(301, 300, 1, 11), (302, 300, 1, 12)])
+            for j in range(1, 21):
+                e.conso(300, D(2026, 9, j), payeur=None,
+                        inscription=301 if j % 2 else 302)
+            e.conso(300, D(2026, 9, 21), payeur=11)
+            e.conso(300, D(2026, 9, 22), payeur=12)
+            e.conso(300, D(2026, 9, 23), payeur=None)  # deux rattachements
+            e.conso(100, D(2026, 9, 6), payeur=11)
+            e.adhesion(100, D(2026, 1, 1), D(2027, 1, 1))
+            for payeur in (None, 11, 12):
+                with self.subTest(payeur=payeur):
+                    ouvrir = A.GestionDB.DB
+                    with patch.object(A.GestionDB, "DB", wraps=ouvrir) as anciennes:
+                        attendu = self.reference(payeur)
+                    with patch.object(A.GestionDB, "DB", wraps=ouvrir) as nouvelles:
+                        obtenu = self.proposer(payeur)
+                    self.assertEqual(obtenu, attendu)
+                    nouvelles.assert_called_once_with(pooling=False)
+                    self.assertGreater(anciennes.call_count, 1)
+            collectif = self.proposer()
+            self.assertEqual({(p["IDtitulaire"], p["IDcompte_payeur"])
+                              for p in collectif["propositions"]}, {(300, 11), (200, 12)})
+            self.assertIn("payeur_indeterminable",
+                          [x["motif"] for x in collectif["a_verifier"]])
+            self.assertEqual(e.compte("cotisations"), 1)
+            self.assertEqual(e.compte("prestations"), 0)
+
+    def test_cache_renouvele_entre_deux_controles_et_relecture_adhesion(self):
+        with Env() as e:
+            e.base.inserer("inscriptions",
+                           ["IDinscription", "IDindividu", "IDactivite", "IDcompte_payeur"],
+                           [(301, 300, 1, 11)])
+            e.conso(300, D(2026, 9, 5), payeur=None, inscription=301)
+            self.assertEqual(self.proposer()["propositions"][0]["IDtitulaire"], 300)
+            e.base.db.ExecuterReq("UPDATE inscriptions SET IDcompte_payeur=12 WHERE IDinscription=301;")
+            e.base.db.Commit()
+            nouveau = self.proposer()["propositions"][0]
+            self.assertEqual((nouveau["IDtitulaire"], nouveau["IDcompte_payeur"]), (200, 12))
+            e.adhesion(200, D(2026, 9, 1), D(2027, 9, 1))
+            self.assertEqual(self.proposer()["propositions"], [])
+
+    def test_charge_quatre_ans_quarante_enfants_connexions_et_sql_bornes(self):
+        with Env() as e:
+            n = 40
+            c = e.base.db.cursor
+            c.executemany("INSERT INTO familles (IDfamille) VALUES (?)",
+                          [(1000 + i,) for i in range(n // 2)])
+            c.executemany("INSERT INTO comptes_payeurs (IDcompte_payeur, IDfamille) VALUES (?, ?)",
+                          [(2000 + i, 1000 + i) for i in range(n // 2)])
+            c.executemany("INSERT INTO individus (IDindividu, nom, prenom, IDcivilite) VALUES (?, ?, ?, ?)",
+                          [(10000 + i, "TEST", str(i), 1) for i in range(n)])
+            c.executemany("INSERT INTO rattachements (IDfamille, IDindividu, IDcategorie, titulaire) VALUES (?, ?, ?, ?)",
+                          [(1000 + i // 2, 10000 + i, 2, 0) for i in range(n)])
+            c.executemany("INSERT INTO inscriptions (IDinscription, IDindividu, IDactivite, IDcompte_payeur) VALUES (?, ?, ?, ?)",
+                          [(3000 + i, 10000 + i, 1, 2000 + i // 2) for i in range(n)])
+            sql = ("INSERT INTO consommations (IDindividu, IDactivite, date, IDunite, etat, "
+                   "IDcompte_payeur, IDinscription) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            c.executemany(sql, [(10000 + i, 1, str(self.FIN), 1, "present",
+                                 2000 + i // 2, 3000 + i) for i in range(n)])
+            e.base.db.Commit()
+
+            def mesure():
+                with patch.object(A.GestionDB, "DB", wraps=A.GestionDB.DB) as ouvrir, \
+                     patch.object(A, "_lire_sur_connexion", wraps=A._lire_sur_connexion) as lire:
+                    resultat = self.proposer()
+                ouvrir.assert_called_once_with(pooling=False)
+                return resultat, lire.call_count
+
+            petit, nb_petit = mesure()
+            self.assertEqual(len(petit["propositions"]), n)
+            historique = [D(2022, 10, 1) + datetime.timedelta(weeks=j)
+                          for j in range(209)]
+            self.assertLess(historique[-1], self.FIN)
+            c.executemany(sql, [(10000 + i, 1, str(jour), 1, "present",
+                                 2000 + i // 2, 3000 + i)
+                                for i in range(n) for jour in historique])
+            e.base.db.Commit()
+            grand, nb_grand = mesure()
+            self.assertEqual(grand["propositions"], [])
+            self.assertEqual(len(grand["a_verifier"]), n)
+            self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
+                                for x in grand["a_verifier"]))
+            premier_2026 = min(jour for jour in historique if jour.year == 2026)
+            self.assertEqual({x["date"] for x in grand["a_verifier"]}, {premier_2026})
+            self.assertEqual(nb_grand, nb_petit)
+            self.assertLess(nb_grand, 10 * n)
+            self.assertEqual(e.compte("cotisations"), 0)
+            self.assertEqual(e.compte("prestations"), 0)
+            print("BUG-007 SQLite: %d -> %d participations, 1 -> 1 connexion, %d -> %d SELECT"
+                  % (n, n * (len(historique) + 1), nb_petit, nb_grand))
+
+    def test_erreur_sql_abandonne_et_ferme_sans_reconnexion(self):
+        class Base:
+            isNetwork = True
+            echec = 0
+            derniere_erreur_sql = RuntimeError(1054, "colonne absente")
+
+            def ExecuterReq(self, req):
+                return 0
+
+            def ResultatReq(self):
+                raise AssertionError("lecture après un échec")
+
+            def Close(self):
+                self.fermee = True
+
+        db = Base()
+        with patch.object(A.GestionDB, "DB", return_value=db) as ouvrir:
+            with self.assertRaisesRegex(RuntimeError, "Lecture SQL"):
+                self.proposer()
+            ouvrir.assert_called_once_with(pooling=False)
+        self.assertTrue(db.fermee)
+
+    def test_rupture_recommence_tout_avec_un_cache_neuf(self):
+        class Base:
+            isNetwork = True
+            echec = 0
+
+            def __init__(self, valeur, panne):
+                self.valeur = valeur
+                self.panne = panne
+                self.derniere_erreur_sql = None
+                self.fermetures = 0
+
+            def ExecuterReq(self, req):
+                if self.panne and req == "SELECT 2;":
+                    self.derniere_erreur_sql = RuntimeError(2013, "connexion perdue")
+                    return 0
+                return 1
+
+            def ResultatReq(self):
+                return [(self.valeur,)]
+
+            def Close(self):
+                self.fermetures += 1
+
+        def calcul(*args, lire, acces, acces_titulaire):
+            acces_titulaire.ExecuterReq("SELECT 1;")
+            valeur = acces_titulaire.ResultatReq()
+            lire("SELECT 2;")
+            return valeur
+
+        premiere, deuxieme = Base(1, True), Base(2, False)
+        with patch.object(E, "_proposer", side_effect=calcul) as traitement, \
+             patch.object(A.GestionDB, "DB", side_effect=[premiere, deuxieme]) as ouvrir:
+            self.assertEqual(self.proposer(), ((2,),))
+            self.assertEqual(traitement.call_count, 2)
+            self.assertEqual(ouvrir.call_count, 2)
+        self.assertEqual((premiere.fermetures, deuxieme.fermetures), (1, 1))
+
+        premiere, deuxieme = Base(1, True), Base(2, True)
+        with patch.object(E, "_proposer", side_effect=calcul), \
+             patch.object(A.GestionDB, "DB", side_effect=[premiere, deuxieme]) as ouvrir:
+            with self.assertRaisesRegex(RuntimeError, "Lecture SQL"):
+                self.proposer()
+            self.assertEqual(ouvrir.call_count, 2)
+        self.assertEqual((premiere.fermetures, deuxieme.fermetures), (1, 1))
 
 
 if __name__ == "__main__":
