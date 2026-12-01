@@ -109,6 +109,7 @@ jobs:
           tests.test_noethys_sl_grille_synthetic
           tests.test_noethys_sl_adhesions
           tests.test_noethys_sl_adhesions_echeances
+          tests.test_vanilla_facture_prestation_sans_activite
           tests.test_noethys_sl_audit_cotisations_rc7
           tests.test_noethys_sl_adhesions_concurrence
           tests.test_noethys_sl_adhesions_titulaire

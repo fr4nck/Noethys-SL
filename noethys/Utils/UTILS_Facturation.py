@@ -50,6 +50,28 @@ def FormateMaj(nom_titulaires):
     return resultat
 
 
+def _AnneeCotisationsFacturation(date_fin, date_reference=None):
+    """Année de la dernière date facturable, identique au contrôle BUG-009."""
+    fin = UTILS_Dates.DateEngEnDateDD(date_fin)
+    reference = UTILS_Dates.DateEngEnDateDD(date_reference) or datetime.date.today()
+    if fin is None:
+        raise ValueError("Date de fin de facturation manquante")
+    return min(fin, reference).year
+
+
+def _ConditionCotisationsAnnee(annee):
+    """SQL commun aux lignes nouvelles et aux ventilations correspondantes.
+
+    Une cotisation non facturée hors de l'année retenue est exclue ; les
+    autres catégories, y compris les catégories historiques NULL, restent
+    soumises aux conditions habituelles. Aucune modification comptable.
+    """
+    debut = datetime.date(annee, 1, 1)
+    fin = datetime.date(annee, 12, 31)
+    return ("(prestations.categorie IS NULL OR prestations.categorie <> 'cotisation'"
+            " OR (prestations.date >= '%s' AND prestations.date <= '%s'))" % (debut, fin))
+
+
 class Facturation():
     def __init__(self):
         """ Récupération de toutes les données de base """
@@ -187,6 +209,12 @@ class Facturation():
 
         conditionDates = " prestations.date>='%s' AND prestations.date<='%s' AND IDfacture %s" % (
             date_debut_temp, date_fin, conditionFactures)
+        if not listeFactures:
+            annee_cotisations = _AnneeCotisationsFacturation(date_fin)
+            condition_cotisations = _ConditionCotisationsAnnee(annee_cotisations)
+            # Le filtre s'applique également aux ventilations et consommations
+            # de la facture nouvelle, même avec « prestations antérieures ».
+            conditionDates += " AND " + condition_cotisations
 
         if len(prestations) == 1:
             conditionPrestations = " prestations.categorie='%s'" % prestations[0]
@@ -294,6 +322,9 @@ class Facturation():
         if len(listeFactures) == 0:
             conditions = "WHERE (prestations.IDactivite IN %s OR prestations.IDactivite IS NULL) AND prestations.date<'%s' " % (
                 conditionActivites, date_debut)
+            # Ne pas reporter une cotisation ancienne jamais facturée.
+            # Une dette déjà facturée reste un impayé, quelle que soit son année.
+            conditions += " AND (prestations.IDfacture IS NOT NULL OR " + condition_cotisations + ")"
         else:
             conditions = ""
         req = """
@@ -319,6 +350,9 @@ class Facturation():
         if len(listeFactures) == 0:
             conditions = "WHERE (prestations.IDactivite IN %s OR prestations.IDactivite IS NULL) AND prestations.date<'%s' " % (
                 conditionActivites, date_debut)
+            # Ne pas reporter une cotisation ancienne jamais facturée.
+            # Une dette déjà facturée reste un impayé, quelle que soit son année.
+            conditions += " AND (prestations.IDfacture IS NOT NULL OR " + condition_cotisations + ")"
         else:
             conditions = ""
         req = """
@@ -750,6 +784,7 @@ class Facturation():
             mois = date.month
             annee = date.year
             periode = (annee, mois)
+            cotisation_non_facturee = categorie == "cotisation" and IDfacture is None
 
             if montant_ventilation != montant:  # Avant c'était : montant_ventilation < montant mais j'ai changé pour le pb des prestations avec montant négatif
 
@@ -769,6 +804,16 @@ class Facturation():
 
                     if IDcompte_payeur in dictComptesPayeursFactures:
                         for IDfacture in dictComptesPayeursFactures[IDcompte_payeur]:
+                            # À la réédition, les lignes déjà rattachées à
+                            # la facture restent intouchées. Seuls les reports
+                            # dynamiques de cotisations jamais facturées sont
+                            # filtrés selon la période/édition enregistrées.
+                            if cotisation_non_facturee:
+                                compte = dictComptes[IDfacture]
+                                annee_facture = _AnneeCotisationsFacturation(
+                                    compte["date_fin"], compte["date_edition"])
+                                if annee != annee_facture:
+                                    continue
                             if date < dictComptes[IDfacture]["date_debut"] and IDprestation not in dictComptes[IDfacture]["listeIDprestations"]:
 
                                 if (periode in dictComptes[IDfacture]["reports"]) == False:

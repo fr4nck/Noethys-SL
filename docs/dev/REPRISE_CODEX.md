@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 28/10/2026
 
+## BUG-009 — cotisations anciennes déjà enregistrées (01/12/2026)
+
+Source commune 8e60674f180676eecc6098014c5e90fda68978d0 ; base qt 84310502d0fd67384bcbd78ad289202ef5b6c924. UTILS_Facturation.py identique au socle avant modification : propagation du filtre sans adaptation GUI. Les cotisations non facturées hors année facturable et leurs reports sont exclus, sans effacement d'écritures, ni modification des dettes déjà facturées ou du solde global. Voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md). Nouvelle recette SQLite intégrée à la suite rapide. REPRISE=BLOCKED tant que cette recette n'est pas validée. Pas de nouvelle RC.
+
 ## BUG-007 / BUG-009 — socle facturation Qt (01/12/2026)
 
 Base qt 57faaac590d774443c3cac92fbba5ff2ca617580 ; source wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14 ; main de comparaison 6abfa255c3a0c4dee0375c5c42afbf121a5218f3. Blobs et sections de configuration/lecture comparés avant propagation. Reprise ciblée de la connexion de lecture unique du BUG-007 et de la borne annuelle validée BUG-009 (voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md)). Conservation des autres sections de UTILS_Adhesions et des tests propres à Qt ; aucune fusion globale, ni modification GUI. Les deux corrections sont intégrées aux sources Qt, non qualifiées. Aucune publication. REPRISE=BLOCKED en attente des preuves de recette.
