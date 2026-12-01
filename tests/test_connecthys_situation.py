@@ -334,8 +334,23 @@ class SituationConnecthysTests(unittest.TestCase):
         self.assertIn("self.situation_factures_carte", methodes["_ConstruireSituationFamille"])
         self.assertIn("self.situation_solde_carte", methodes["_ConstruireSituationFamille"])
         self.assertIn("self.situation_adhesion_carte", methodes["_ConstruireSituationFamille"])
-        self.assertIn("grid_sizer_contenu.Add(self.panel_situation",
+        self.assertIn("sizer_informations.Add(self.panel_situation",
                       methodes["__do_layout"])
+        self.assertIn("sizer_informations.Add(self.ctrl_informations",
+                      methodes["__do_layout"])
+        self.assertIn("grid_sizer_demande.Add(sizer_informations",
+                      methodes["__do_layout"])
+        self.assertNotIn("grid_sizer_contenu.Add(self.panel_situation",
+                         methodes["__do_layout"])
+        self.assertNotIn("SetBackgroundColour", methodes["_ConstruireSituationFamille"])
+        self.assertNotIn("situation_titre", methodes["_ConstruireSituationFamille"])
+        self.assertIn("wx.BORDER_NONE", methodes["_ConstruireSituationFamille"])
+        self.assertIn("UTILS_Portail_affichage.LireReservations(", methodes["MAJ"])
+        self.assertIn("UTILS_Portail_affichage.FormaterReservations(", methodes["MAJ"])
+        self.assertIn('description += u"<p><ul>%s</ul></p>" % "".join(liste_lignes)',
+                      methodes["MAJ"])
+        self.assertIn("Total pour la période", methodes["MAJ_informations"])
+        self.assertIn("En règlement de", methodes["MAJ_informations"])
         self.assertIn("wx.BoxSizer(wx.HORIZONTAL)",
                       methodes["_ConstruireSituationFamille"])
         self.assertIn('_(u"N° facture")', methodes["_ConstruireSituationFamille"])
@@ -354,6 +369,105 @@ class SituationConnecthysTests(unittest.TestCase):
         self.base.db.Commit()
         with self.assertRaises(S.SituationIndisponible):
             self.lire()
+
+
+
+class DescriptionReservationsTests(unittest.TestCase):
+    """003 : vraies lectures SQLite fictives, rendu sans wx ni production."""
+
+    def setUp(self):
+        import sqlite3
+        from types import SimpleNamespace
+        from Utils import UTILS_Portail_affichage
+        self.M = UTILS_Portail_affichage
+        self.connexion = sqlite3.connect(":memory:")
+        self.addCleanup(self.connexion.close)
+        self.connexion.executescript("""
+            CREATE TABLE portail_reservations (IDreservation INTEGER PRIMARY KEY,
+                date TEXT, etat INTEGER, IDinscription INTEGER, IDunite INTEGER, IDaction INTEGER);
+            CREATE TABLE portail_actions (IDaction INTEGER PRIMARY KEY, IDindividu INTEGER,
+                IDperiode INTEGER, IDfamille INTEGER);
+            CREATE TABLE portail_unites (IDunite INTEGER PRIMARY KEY, nom TEXT, IDactivite INTEGER);
+            CREATE TABLE portail_periodes (IDperiode INTEGER PRIMARY KEY, IDactivite INTEGER);
+            CREATE TABLE inscriptions (IDinscription INTEGER PRIMARY KEY, IDindividu INTEGER,
+                IDactivite INTEGER, IDgroupe INTEGER);
+            CREATE TABLE individus (IDindividu INTEGER PRIMARY KEY, nom TEXT, prenom TEXT);
+            CREATE TABLE activites (IDactivite INTEGER PRIMARY KEY, nom TEXT);
+            CREATE TABLE groupes (IDgroupe INTEGER PRIMARY KEY, IDactivite INTEGER, nom TEXT);
+            INSERT INTO individus VALUES (10,'ENFANT-FICTIF','Lou'), (20,'AUTRE-FICTIF','Sam'),
+                (30,'AUTEUR-FICTIF','Parent');
+            INSERT INTO activites VALUES (1,'Accueil de loisirs Bais'),
+                (2,'Accueil de loisirs La Guerche');
+            INSERT INTO groupes VALUES (11,1,'6-10 ans'), (12,2,'6-10 ans');
+            INSERT INTO inscriptions VALUES (101,10,1,11), (102,20,2,12);
+            INSERT INTO portail_actions VALUES (1,30,1,7), (2,20,2,7);
+            INSERT INTO portail_periodes VALUES (1,1),(2,2);
+            INSERT INTO portail_unites VALUES (1,'Journée',1),(2,'Repas',1),(3,'Journée',2);
+        """)
+        self.db = SimpleNamespace(cursor=self.connexion.cursor(), isNetwork=False, echec=0)
+
+    def ajouter(self, IDreservation, jour, etat=1, inscription=101, unite=1, action=1):
+        self.connexion.execute("INSERT INTO portail_reservations VALUES (?,?,?,?,?,?)",
+                              (IDreservation, jour, etat, inscription, unite, action))
+
+    def rendre(self, action=1):
+        return self.M.FormaterReservations(
+            self.M.LireReservations(self.db, action), lambda jour: jour)
+
+    def test_enfant_reel_accueil_et_neuf_lignes_sans_troncature(self):
+        for i in range(9, 0, -1):
+            self.ajouter(i, "2026-12-%02d" % (10 + i),
+                         etat=0 if i == 9 else 1, unite=2 if i % 2 == 0 else 1)
+        self.ajouter(10, "2026-12-10", inscription=102, unite=3, action=2)
+        entete, puces = self.rendre()
+        self.assertIn("ENFANT-FICTIF Lou", entete)
+        self.assertIn("Accueil de loisirs Bais", entete)
+        self.assertIn("6-10 ans", entete)
+        self.assertNotIn("AUTEUR-FICTIF", entete)
+        self.assertEqual(len(puces), 9)
+        self.assertIn("Ajout du 2026-12-11 (Journée)", puces[0])
+        self.assertIn("Ajout du 2026-12-12 (Repas)", puces[1])
+        self.assertIn("Suppression du 2026-12-19 (Journée)", puces[-1])
+        self.assertNotIn("AUTRE-FICTIF", "".join(puces))
+
+    def test_plusieurs_enfants_et_accueils_distincts(self):
+        self.ajouter(1, "2026-12-11")
+        self.ajouter(2, "2026-12-12", inscription=102, unite=3)
+        entete, puces = self.rendre()
+        self.assertIn("Plusieurs enfants ou accueils", entete)
+        self.assertEqual(len(puces), 2)
+        self.assertIn("ENFANT-FICTIF Lou", puces[0])
+        self.assertIn("Bais", puces[0])
+        self.assertIn("AUTRE-FICTIF Sam", puces[1])
+        self.assertIn("La Guerche", puces[1])
+
+    def test_inscription_absente_reste_visible_avec_reference_explicitement_signalee(self):
+        self.ajouter(1, "2026-12-11", inscription=999, unite=3)
+        entete, puces = self.rendre()
+        self.assertIn("inscription non retrouvée", entete)
+        self.assertIn("référence portail", entete)
+        self.assertIn("enfant non confirmé", entete)
+        self.assertIn("La Guerche", entete)
+        self.assertEqual(len(puces), 1)
+
+    def test_noms_et_unites_echappes_html(self):
+        self.connexion.execute("UPDATE individus SET nom='<x>&' WHERE IDindividu=10")
+        self.connexion.execute("UPDATE activites SET nom='ALSH <A>' WHERE IDactivite=1")
+        self.connexion.execute("UPDATE portail_unites SET nom='Repas <B>' WHERE IDunite=1")
+        self.ajouter(1, "2026-12-11")
+        entete, puces = self.rendre()
+        self.assertIn("&lt;x&gt;&amp;", entete)
+        self.assertIn("ALSH &lt;A&gt;", entete)
+        self.assertIn("Repas &lt;B&gt;", puces[0])
+        self.assertNotIn("<x>", entete)
+
+    def test_echec_sql_distinct_de_l_absence_de_reservation(self):
+        import sqlite3
+        self.assertIn("Aucune réservation détaillée", self.rendre()[1][0])
+        self.connexion.execute("DROP TABLE inscriptions")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.rendre()
+
 
 
 if __name__ == "__main__":

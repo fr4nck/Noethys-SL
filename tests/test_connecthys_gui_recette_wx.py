@@ -161,6 +161,11 @@ class RecetteConnecthysGraphique(unittest.TestCase):
         self.assertFalse(d.ctrl_solde.IsShown(), "Ancien solde rouge visible")
         self.assertFalse(hasattr(d, "label_solde"), "Etiquette solde en doublon")
         self.assertIs(d.panel_situation.GetParent(), d.scroll_contenu)
+        self.assertIs(d.panel_situation.GetContainingSizer(),
+                      d.ctrl_informations.GetContainingSizer())
+        self.assertFalse(hasattr(d, "situation_titre"))
+        self.assertEqual(d.panel_situation.GetWindowStyleFlag() & self.wx.BORDER_MASK,
+                         self.wx.BORDER_NONE)
         self.assertIs(d.box_traitement_staticbox.GetParent(), d.scroll_contenu)
 
         # Sur un ecran bas, faire defiler la zone metier en gardant toujours
@@ -179,6 +184,14 @@ class RecetteConnecthysGraphique(unittest.TestCase):
                   d.situation_adhesion_carte]
         positions = [c.GetScreenRect() for c in cartes]
         self.assertTrue(all(c.IsShownOnScreen() for c in cartes))
+        self.assertTrue(all(c.GetWindowStyleFlag() & self.wx.BORDER_MASK == self.wx.BORDER_NONE
+                            for c in cartes))
+        demande = d.box_demande_staticbox.GetScreenRect()
+        situation = d.panel_situation.GetScreenRect()
+        self.assertGreaterEqual(situation.GetTop(), demande.GetTop())
+        self.assertLessEqual(situation.GetBottom(), demande.GetBottom())
+        self.assertGreaterEqual(situation.GetLeft(), demande.GetLeft())
+        self.assertLessEqual(situation.GetRight(), demande.GetRight())
         self.assertLess(positions[0].GetRight(), positions[1].GetLeft())
         self.assertLess(positions[1].GetRight(), positions[2].GetLeft())
         self.assertEqual(len(set(x.GetTop() for x in positions)), 1)

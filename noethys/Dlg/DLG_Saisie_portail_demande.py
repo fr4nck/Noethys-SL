@@ -34,6 +34,7 @@ from Utils import UTILS_Parametres
 from Utils import UTILS_Portail_reservations as regles_reservations
 from Utils import UTILS_Portail_reconciliation
 from Utils import UTILS_Portail_situation
+from Utils import UTILS_Portail_affichage
 SYMBOLE = UTILS_Config.GetParametre("monnaie_symbole", u"€")
 
 
@@ -358,7 +359,7 @@ class Dialog(wx.Dialog):
 
         self.bouton_famille = wx.BitmapButton(self, -1, wx.Bitmap(Chemins.GetStaticPath("Images/16x16/Famille.png"), wx.BITMAP_TYPE_ANY))
 
-        # Le solde global est affiche dans la carte "Soldes" ci-dessous.
+        # Le solde global est affiche dans la colonne "Soldes" des Informations.
         # Conserver ce controle masque pour le calcul et {SOLDE_FAMILLE}
         # dans les modeles de reponse email (compatibilite fonctionnelle).
         self.ctrl_solde = CTRL_Solde(self)
@@ -373,7 +374,8 @@ class Dialog(wx.Dialog):
         self.ctrl_commentaire.SetMinSize((-1, 40))
 
         self.label_informations = wx.StaticText(self, -1, _(u"Informations :"))
-        self.ctrl_informations = CTRL_Html(self, couleurFond=self.GetBackgroundColour())
+        self.ctrl_informations = CTRL_Html(self, couleurFond=self.GetBackgroundColour(),
+                                          style=wx.BORDER_NONE)
         self.ctrl_informations.SetMinSize((-1, 40))
 
         if diagnostic_recette:
@@ -464,10 +466,8 @@ class Dialog(wx.Dialog):
 
 
     def _ConstruireSituationFamille(self):
-        """Encart de consultation conforme a la maquette validee."""
-        bleu_titre = wx.Colour(17, 70, 151)
-        self.panel_situation = wx.Panel(self, -1, style=wx.BORDER_SIMPLE)
-        self.panel_situation.SetBackgroundColour(wx.Colour(223, 236, 251))
+        """Trois colonnes natives integrees a Demande > Informations."""
+        self.panel_situation = wx.Panel(self, -1, style=wx.BORDER_NONE)
         self.panel_situation.SetToolTip(wx.ToolTip(
             _(u"Le solde au jour exclut les opérations futures. Les factures "
               u"sont recalculées selon les ventilations. Cette synthèse "
@@ -478,20 +478,14 @@ class Dialog(wx.Dialog):
             police = label.GetFont()
             police.SetWeight(wx.BOLD)
             label.SetFont(police)
-            label.SetForegroundColour(bleu_titre)
             return label
 
-        self.situation_titre = titre(
-            self.panel_situation, _(u"Situation familiale"))
         self.situation_solde_carte = wx.Panel(
-            self.panel_situation, -1, style=wx.BORDER_SIMPLE)
+            self.panel_situation, -1, style=wx.BORDER_NONE)
         self.situation_factures_carte = wx.Panel(
-            self.panel_situation, -1, style=wx.BORDER_SIMPLE)
+            self.panel_situation, -1, style=wx.BORDER_NONE)
         self.situation_adhesion_carte = wx.Panel(
-            self.panel_situation, -1, style=wx.BORDER_SIMPLE)
-        for carte in (self.situation_solde_carte, self.situation_factures_carte,
-                      self.situation_adhesion_carte):
-            carte.SetBackgroundColour(wx.WHITE)
+            self.panel_situation, -1, style=wx.BORDER_NONE)
 
         self.situation_solde_titre = titre(
             self.situation_solde_carte, _(u"Soldes"))
@@ -569,15 +563,14 @@ class Dialog(wx.Dialog):
                           wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         self.situation_adhesion_carte.SetSizer(sizer_adhesion)
 
-        cartes = wx.BoxSizer(wx.HORIZONTAL)
-        for carte in (self.situation_solde_carte, self.situation_factures_carte,
-                      self.situation_adhesion_carte):
-            cartes.Add(carte, 1, wx.EXPAND | wx.ALL, 3)
-        encart = wx.BoxSizer(wx.VERTICAL)
-        encart.Add(self.situation_titre, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 9)
-        encart.Add(cartes, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 5)
-        self.panel_situation.SetSizer(encart)
-        self.panel_situation.SetMinSize((-1, 187))
+        colonnes = wx.BoxSizer(wx.HORIZONTAL)
+        # Donner un peu plus de place au tableau des factures (4 colonnes).
+        for carte, proportion in ((self.situation_solde_carte, 3),
+                                  (self.situation_factures_carte, 4),
+                                  (self.situation_adhesion_carte, 3)):
+            colonnes.Add(carte, proportion, wx.EXPAND | wx.LEFT | wx.RIGHT, 3)
+        self.panel_situation.SetSizer(colonnes)
+        self.panel_situation.SetMinSize((-1, 140))
 
     def __set_properties(self):
         self.SetTitle(_(u"Traitement des demandes"))
@@ -633,7 +626,7 @@ class Dialog(wx.Dialog):
         grid_sizer_base.Add(self.panel_bandeau, 1, wx.EXPAND, 0)
 
         # Contenu
-        grid_sizer_contenu = wx.FlexGridSizer(rows=3, cols=1, vgap=10, hgap=10)
+        grid_sizer_contenu = wx.FlexGridSizer(rows=2, cols=1, vgap=10, hgap=10)
 
         # Demande
         box_demande = wx.StaticBoxSizer(self.box_demande_staticbox, wx.VERTICAL)
@@ -658,16 +651,16 @@ class Dialog(wx.Dialog):
 
         # Informations
         grid_sizer_demande.Add(self.label_informations, 0, wx.ALIGN_RIGHT, 0)
-        grid_sizer_demande.Add(self.ctrl_informations, 0, wx.EXPAND, 0)
+        sizer_informations = wx.BoxSizer(wx.VERTICAL)
+        sizer_informations.Add(self.ctrl_informations, 0, wx.EXPAND, 0)
+        sizer_informations.Add(self.panel_situation, 0, wx.EXPAND, 0)
+        grid_sizer_demande.Add(sizer_informations, 0, wx.EXPAND, 0)
 
         grid_sizer_demande.AddGrowableRow(1)
         grid_sizer_demande.AddGrowableCol(1)
 
         box_demande.Add(grid_sizer_demande, 1, wx.ALL | wx.EXPAND, 10)
         grid_sizer_contenu.Add(box_demande, 0, wx.EXPAND, 0)
-
-        # Situation familiale, trois colonnes approuvees par la direction.
-        grid_sizer_contenu.Add(self.panel_situation, 0, wx.EXPAND, 0)
 
         # Traitement
         box_traitement = wx.StaticBoxSizer(self.box_traitement_staticbox, wx.VERTICAL)
@@ -1056,24 +1049,22 @@ class Dialog(wx.Dialog):
             else :
                 texte_autres_demandes = ""
 
-            # Recherche le détail des réservations associées
+            # Presentation uniquement : les inscriptions des lignes de
+            # reservation identifient les enfants et accueils, jamais le
+            # nom des auteurs de la demande ni une deduction sur son texte.
             DB = GestionDB.DB()
-            req = """SELECT IDreservation, date, IDinscription, portail_reservations.IDunite, etat, portail_unites.nom
-            FROM portail_reservations
-            LEFT JOIN portail_unites ON portail_unites.IDunite = portail_reservations.IDunite
-            WHERE IDaction=%d ORDER BY date, portail_reservations.IDunite;""" % self.track.IDaction
-            DB.ExecuterReq(req)
-            listeDonnees = DB.ResultatReq()
-            DB.Close()
-            liste_lignes = []
-            for IDreservation, date, IDinscription, IDunite, etat, nom_unite in listeDonnees :
-                date = UTILS_Dates.DateEngEnDateDD(date)
-                if etat == 1 :
-                    action = _(u"Ajout")
-                else :
-                    action = _(u"Suppression")
-                ligne = _(u"<li>%s du %s (%s)</li>") % (action, UTILS_Dates.DateComplete(date), nom_unite)
-                liste_lignes.append(ligne)
+            try:
+                lignes = UTILS_Portail_affichage.LireReservations(DB, self.track.IDaction)
+                entete, liste_lignes = UTILS_Portail_affichage.FormaterReservations(
+                    lignes, lambda date: UTILS_Dates.DateComplete(
+                        UTILS_Dates.DateEngEnDateDD(date)), _)
+            except Exception:
+                entete, liste_lignes = "", [
+                    _(u"<li>Détail des réservations indisponible.</li>")]
+            finally:
+                DB.Close()
+            if entete:
+                description = entete + description
 
             description += u" :"
 
