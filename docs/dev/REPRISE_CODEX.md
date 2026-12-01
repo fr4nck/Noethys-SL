@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## BUG-009 — extension aux cotisations déjà enregistrées (01/12/2026)
+
+Validation direction : les cotisations non facturées des années précédentes sont exclues des factures courantes, y compris des reports ; pas de suppression, ni modification du solde global, ni exclusion des dettes déjà facturées. Filtrage dans GetDonnees et tests SQLite sur facture fictive. Sources de référence main dcdeee0602a97fb9824c73290e9f3cc4f3b71cfe, wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14, qt 84310502d0fd67384bcbd78ad289202ef5b6c924 ; conservation des différences de lecture wx. Tests en attente. REPRISE=BLOCKED. Pas de nouvelle RC.
+
 ## BUG-007 / BUG-009 — socle facturation (01/12/2026)
 
 Base main 6abfa255c3a0c4dee0375c5c42afbf121a5218f3 ; source wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14 ; base qt 57faaac590d774443c3cac92fbba5ff2ca617580. Blobs et sections de configuration/lecture comparés avant propagation. Reprise ciblée de la connexion de lecture unique du BUG-007 et de la borne annuelle validée BUG-009 (voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md)). Conservation des autres sections de UTILS_Adhesions et des tests de lots MySQL propres à main. Aucune fusion globale ni modification GUI. Les deux corrections sont intégrées aux sources main/wx, à requalifier ; Qt à vérifier avant publication. REPRISE=BLOCKED en attente des preuves de recette.
