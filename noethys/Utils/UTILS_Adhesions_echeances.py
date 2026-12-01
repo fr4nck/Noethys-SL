@@ -44,9 +44,11 @@ def Proposer(date_debut, date_fin, date_reference=None, liste_activites=None,
              IDcompte_payeur=None):
     """Liste les créations proposées, sans écriture. Refuse tout jour à venir.
 
-    Les séquences plus anciennes sont examinées : on bloque une création
-    si elle masquerait un premier passage non couvert avant le début
-    sélectionné (la période doit être élargie ou examinée manuellement).
+    BUG-009 : au plus l'année civile de la dernière date facturable
+    (min(date_fin, date_reference)), même si des prestations antérieures
+    sont incluses. Dans cette seule année, un premier passage non couvert
+    avant le début sélectionné reste à vérifier manuellement. Les adhésions
+    déjà valides et les chevauchements restent contrôlés.
     """
     debut, fin, jour, limite = _fenetre(date_debut, date_fin, date_reference)
     if limite < debut:
@@ -90,12 +92,17 @@ def Proposer(date_debut, date_fin, date_reference=None, liste_activites=None,
 
 def _proposer(debut, fin, jour, limite, liste_activites, IDcompte_payeur,
               lire=None, acces=None, acces_titulaire=None):
-    """Algorithme métier inchangé ; lecteurs optionnels pour la recette."""
+    """Contrôle annuel borné ; lecteurs optionnels pour la recette."""
     resultat = {"date_debut": debut, "date_fin": fin, "date_reference": jour,
                 "date_limite": limite, "propositions": [], "a_verifier": [],
                 "IDcompte_payeur": IDcompte_payeur}
     if limite < debut:
         return resultat
+    # Une facture de décembre préparée en janvier reste rattachée à
+    # décembre. Les anciennes prestations restent facturables sans
+    # déclencher une régularisation des adhésions des années précédentes.
+    borne_annee = datetime.date(limite.year, 1, 1)
+    debut_controle = max(debut, borne_annee)
     config = A.ResoudreConfiguration(lire=lire)
     liees = set(A.GetActivitesConcernees(config["IDtype_cotisation"], lire=lire))
     retenues = sorted(liees.intersection(set(int(x) for x in liste_activites))
@@ -104,9 +111,10 @@ def _proposer(debut, fin, jour, limite, liste_activites, IDcompte_payeur,
     if not retenues:
         return resultat
     groupes = {}
-    for IDindividu in _participants(debut, limite, retenues, IDcompte_payeur, lire=lire):
-        # La recherche historique évite la datation fausse d'une adhésion.
-        participations = A.GetParticipations(IDindividu, retenues, datetime.date(1900, 1, 1),
+    for IDindividu in _participants(debut_controle, limite, retenues, IDcompte_payeur, lire=lire):
+        # Relire les passages précédant le mois sélectionné, mais seulement
+        # ceux de la même année. Les deux SELECT sont bornés en SQL.
+        participations = A.GetParticipations(IDindividu, retenues, borne_annee,
                                               limite, acces=acces)
         for p in participations:
             if IDcompte_payeur is not None and p.get("IDcompte_payeur") != IDcompte_payeur:
@@ -119,15 +127,19 @@ def _proposer(debut, fin, jour, limite, liste_activites, IDcompte_payeur,
             cle = titulaire["IDtitulaire"]
             groupes.setdefault(cle, []).append((IDindividu, p, titulaire))
 
+    # Les durées configurées sont positives ou nulles. La fin calculée
+    # à la dernière date facturable borne toutes les créations possibles.
+    fin_chevauchement = A.CalculerDateFin(limite, config["duree"]) if groupes else limite
     for IDtitulaire, tuples in sorted(groupes.items()):
         # Une cotisation par titulaire et non par section, activité ou groupe.
         tuples.sort(key=lambda x: (x[1]["date"], x[0], x[1]["id"]))
-        adhesions = A.GetAdhesions(IDtitulaire, config["IDtype_cotisation"], lire=lire)
+        adhesions = A.GetAdhesions(IDtitulaire, config["IDtype_cotisation"], lire=lire,
+                                    depuis=borne_annee, jusqu_a=fin_chevauchement)
         for IDindividu, participation, titulaire in tuples:
             jour_p = participation["date"]
             if any(A._est_valide(a, jour_p) for a in adhesions):
                 continue
-            if jour_p < debut:
+            if jour_p < debut_controle:
                 resultat["a_verifier"].append({
                     "IDindividu": IDindividu, "IDtitulaire": IDtitulaire,
                     "date": jour_p, "motif": "premiere_participation_anterieure"})

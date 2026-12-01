@@ -109,7 +109,12 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
 
     def test_bug007_connexions_physiques_et_identite_des_propositions(self):
         # Base jetable du fixture : aucune donnée ni serveur de production.
-        historique = [D(2023, 10, 7) + datetime.timedelta(weeks=j)
+        # Conserver 156 participations réellement lues pour le seuil BUG-007.
+        # Ajouter plusieurs années exclues pour BUG-009.
+        ancien = [D(2023, 1, 7) + datetime.timedelta(weeks=j)
+                  for j in range(156)]
+        self.assertLess(ancien[-1], D(2026, 1, 1))
+        historique = [D(2026, 1, 1) + datetime.timedelta(days=j)
                       for j in range(156)]
         self.assertLess(historique[-1], D(2026, 10, 1))
         sql = ("INSERT INTO consommations (IDindividu, IDactivite, date, IDunite, etat, "
@@ -118,7 +123,7 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
         try:
             self.assertEqual(db.echec, 0)
             db.cursor.executemany(sql, [(100, 1, str(jour), 1, "present", 11)
-                                        for jour in historique])
+                                        for jour in ancien + historique])
             db.Commit()
         finally:
             db.Close()
@@ -144,6 +149,7 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
             self.assertEqual(resultat["propositions"], [])
             self.assertEqual(resultat["a_verifier"][0]["motif"],
                              "premiere_participation_anterieure")
+            self.assertEqual(resultat["a_verifier"][0]["date"], D(2026, 1, 1))
             print("BUG-007 MySQL: %d participations, %d -> %d connexions physiques"
                   % (len(historique) + 1, anciennes.call_count, nouvelles.call_count))
 
@@ -160,7 +166,7 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
                           [(10000 + i, "TEST", str(i), 1) for i in range(n)])
             c.executemany("INSERT INTO rattachements (IDfamille, IDindividu, IDcategorie, titulaire) VALUES (%s, %s, %s, %s)",
                           [(1000 + i // 2, 10000 + i, 2, 0) for i in range(n)])
-            dates = historique + [D(2026, 10, 7)]
+            dates = ancien + historique + [D(2026, 10, 7)]
             c.executemany(sql, [(10000 + i, 1, str(jour), 1, "present", 2000 + i // 2)
                                 for i in range(n) for jour in dates])
             db.Commit()
@@ -176,11 +182,43 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
             self.assertEqual(len(resultat["a_verifier"]), n + 1)
             self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
                                 for x in resultat["a_verifier"]))
+            self.assertEqual({x["date"] for x in resultat["a_verifier"]}, {D(2026, 1, 1)})
         self.assertEqual(self._compter("SELECT COUNT(*) FROM cotisations;"), 0)
         self.assertEqual(self._compter("SELECT COUNT(*) FROM prestations;"), 0)
-        print("BUG-007 MySQL charge: %d participations, une connexion physique"
-              % ((n + 1) * (len(historique) + 1)))
+        print("BUG-007/009 MySQL charge: %d participations 2026, %d anciennes exclues, une connexion physique"
+              % ((n + 1) * (len(historique) + 1), (n + 1) * len(ancien)))
 
+
+    def test_bug009_anciens_passages_et_adhesions_valides_mysql(self):
+        db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
+        try:
+            self.assertEqual(db.echec, 0)
+            for sql in (
+                "INSERT INTO consommations (IDindividu, IDactivite, date, IDunite, etat, IDcompte_payeur) VALUES (100, 1, '2025-12-31', 1, 'present', 11);",
+                "INSERT INTO cotisations (IDindividu, IDtype_cotisation, IDunite_cotisation, date_debut, date_fin) VALUES (100, 1, 11, '2023-01-01', '2024-01-01');",
+            ):
+                db.cursor.execute(sql)
+            db.Commit()
+        finally:
+            db.Close()
+        with RedirectionGestionDB(self._nom(self.base)):
+            p = E.Proposer(D(2023, 1, 1), D(2026, 10, 31), D(2026, 10, 19), [1])
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(len(p["propositions"]), 1)
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 10, 7))
+        db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
+        try:
+            self.assertEqual(db.echec, 0)
+            db.cursor.execute("INSERT INTO cotisations (IDindividu, IDtype_cotisation, IDunite_cotisation, date_debut, date_fin) VALUES (100, 1, 11, '2025-10-19', '2026-10-19');")
+            db.Commit()
+        finally:
+            db.Close()
+        with RedirectionGestionDB(self._nom(self.base)):
+            p = self._proposer()
+            self.assertEqual(p["propositions"], [])
+            self.assertEqual(p["a_verifier"], [])
+        self.assertEqual(self._compter("SELECT COUNT(*) FROM cotisations;"), 2)
+        self.assertEqual(self._compter("SELECT COUNT(*) FROM prestations;"), 0)
 
     def _lot_mysql_preparer(self):
         db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)

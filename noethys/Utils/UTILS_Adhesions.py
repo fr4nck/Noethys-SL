@@ -386,12 +386,22 @@ def GetActivitesConcernees(IDtype_cotisation, lire=None):
 
 # ------------------------------------------------------------------ adhésions
 
-def GetAdhesions(IDindividu, IDtype_cotisation, lire=None):
-    """ Toutes les adhésions de ce type pour cet individu, triées par début. """
+def GetAdhesions(IDindividu, IDtype_cotisation, lire=None, *, depuis=None, jusqu_a=None):
+    """Adhésions triées par début ; sans bornes, historique intégral.
+
+    Les bornes sélectionnent les périodes qui intersectent la fenêtre.
+    Une adhésion antérieure encore valide ou une adhésion future
+    chevauchante restent visibles. Ne pas masquer les dates NULL.
+    """
     lire = _lire if lire is None else lire
+    conditions = ""
+    if depuis is not None:
+        conditions += " AND (date_fin >= '%s' OR date_fin IS NULL)" % _en_date(depuis)
+    if jusqu_a is not None:
+        conditions += " AND (date_debut <= '%s' OR date_debut IS NULL)" % _en_date(jusqu_a)
     lignes = lire("""SELECT IDcotisation, date_debut, date_fin, IDprestation, observations, IDunite_cotisation
-    FROM cotisations WHERE IDindividu=%d AND IDtype_cotisation=%d
-    ORDER BY date_debut, IDcotisation;""" % (IDindividu, IDtype_cotisation))
+    FROM cotisations WHERE IDindividu=%d AND IDtype_cotisation=%d%s
+    ORDER BY date_debut, IDcotisation;""" % (IDindividu, IDtype_cotisation, conditions))
     return [{
         "IDcotisation": IDcotisation,
         "date_debut": _en_date(date_debut),

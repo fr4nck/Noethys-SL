@@ -131,6 +131,83 @@ class EcheancesTests(unittest.TestCase):
             self.assertIn("premiere_participation_anterieure",
                           [a["motif"] for a in p["a_verifier"]])
 
+    def test_bug009_anciens_passages_ignores_meme_avec_prestations_anterieures(self):
+        with Env() as e:
+            e.conso(100, D(2023, 5, 10))
+            e.conso(100, D(2025, 12, 31))
+            e.prestation(100, D(2025, 12, 30))
+            e.conso(200, D(2025, 12, 31), payeur=12)
+            e.adhesion(100, D(2024, 1, 1), D(2025, 1, 1))
+            cid = e.conso(100, D(2026, 9, 5))
+            for debut in (D(2026, 9, 1), D(2023, 1, 1)):
+                with self.subTest(debut=debut):
+                    with patch.object(A, "GetParticipations", wraps=A.GetParticipations) as lire:
+                        p = self.proposer(debut=debut)
+                    self.assertEqual(p["a_verifier"], [])
+                    self.assertEqual(len(p["propositions"]), 1)
+                    self.assertEqual(p["propositions"][0]["participation"]["id"], cid)
+                    self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 9, 5))
+                    self.assertEqual(p["propositions"][0]["date_fin"], D(2027, 9, 5))
+                    self.assertEqual(lire.call_count, 1)
+                    self.assertEqual(lire.call_args.args[2:4], (D(2026, 1, 1), D(2026, 9, 30)))
+            self.assertEqual(e.compte("cotisations"), 1)
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+            self.assertEqual(e.lire("SELECT date_debut FROM cotisations ORDER BY date_debut;"),
+                             [("2024-01-01",), ("2026-09-05",)])
+
+    def test_bug009_adhesion_anterieure_encore_valide_et_borne_inclusive(self):
+        with Env() as e:
+            e.conso(100, D(2024, 12, 31))
+            e.adhesion(100, D(2025, 9, 5), D(2026, 9, 5))
+            e.conso(100, D(2026, 9, 5))
+            p = self.proposer()
+            self.assertEqual(p["propositions"], [])
+            self.assertEqual(p["a_verifier"], [])
+            e.conso(100, D(2026, 9, 6))
+            p = self.proposer()
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 9, 6))
+            self.assertEqual(p["propositions"][0]["date_fin"], D(2027, 9, 6))
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+            self.assertEqual(e.compte("cotisations"), 2)
+
+    def test_bug009_decembre_facture_en_janvier_reste_dans_annee_facturee(self):
+        with Env() as e:
+            e.conso(100, D(2024, 12, 31))
+            e.conso(100, D(2025, 12, 15))
+            e.conso(100, D(2026, 1, 5))
+            p = self.proposer(D(2025, 12, 1), D(2025, 12, 31), ref=D(2026, 1, 10))
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(len(p["propositions"]), 1)
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2025, 12, 15))
+            self.assertEqual(p["propositions"][0]["date_prestation"], D(2025, 12, 31))
+            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
+
+    def test_bug009_periode_deux_ans_seule_derniere_annee_facturable(self):
+        with Env() as e:
+            e.conso(100, D(2025, 12, 15))
+            e.conso(100, D(2026, 1, 5))
+            p = self.proposer(D(2025, 12, 1), D(2026, 1, 31), ref=D(2026, 1, 10))
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual(len(p["propositions"]), 1)
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 1, 5))
+            self.assertEqual(p["propositions"][0]["date_prestation"], D(2026, 1, 10))
+
+    def test_bug009_lecture_cotisations_seules_periodes_intersectees(self):
+        with Env() as e:
+            ancien = e.adhesion(100, D(2023, 1, 1), D(2024, 1, 1))
+            valide = e.adhesion(100, D(2025, 1, 1), D(2026, 1, 1))
+            futur = e.adhesion(100, D(2027, 1, 1), D(2028, 1, 1))
+            eloigne = e.adhesion(100, D(2029, 1, 1), D(2030, 1, 1))
+            self.assertEqual({x["IDcotisation"] for x in A.GetAdhesions(100, 1)},
+                             {ancien, valide, futur, eloigne})
+            filtre = A.GetAdhesions(100, 1, depuis=D(2026, 1, 1), jusqu_a=D(2027, 9, 30))
+            self.assertEqual({x["IDcotisation"] for x in filtre}, {valide, futur})
+            e.conso(100, D(2026, 9, 5))
+            p = self.proposer()
+            self.assertEqual(p["propositions"], [])
+            self.assertEqual([x["motif"] for x in p["a_verifier"]], ["chevauchement"])
+
     def test_annulation_apres_apercu_empeche_toute_creation(self):
         with Env() as e:
             conso = e.conso(100, D(2026, 9, 5))
@@ -507,6 +584,8 @@ class ConnexionCollectiveTests(unittest.TestCase):
             self.assertEqual(len(grand["a_verifier"]), n)
             self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
                                 for x in grand["a_verifier"]))
+            premier_2026 = min(jour for jour in historique if jour.year == 2026)
+            self.assertEqual({x["date"] for x in grand["a_verifier"]}, {premier_2026})
             self.assertEqual(nb_grand, nb_petit)
             self.assertLess(nb_grand, 10 * n)
             self.assertEqual(e.compte("cotisations"), 0)

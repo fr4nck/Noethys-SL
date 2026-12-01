@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## BUG-009 — contrôle annuel des adhésions (01/12/2026)
+
+Décision métier : année civile de la dernière date facturable, y compris facturation d'un mois passé ; pas de régularisation automatique des années antérieures. Voir [règle et recette](../diagnostics/ADHESIONS_ANNEE_BUG009.md). Bases comparées : main 6abfa255c3a0c4dee0375c5c42afbf121a5218f3, wx d1e8fd61e2bd09fa097b7a616cdd31843ae08ccc, qt 57faaac590d774443c3cac92fbba5ff2ca617580. wx : correctifs BUG-007 et BUG-009 intégrés dans les sources, requalification requise. Main/qt : propagation ciblée des sections communes à vérifier avant prochaine publication. Aucun changement de schéma ni nouvelle RC. REPRISE=BLOCKED tant que la recette du nouveau SHA et les preuves ne sont pas disponibles.
+
 ## BUG-008 — fermeture Windows (01/12/2026)
 
 Base wx : ad876334435d63b1fbbfdb1e3a87a6ed97e01135. Signalement Restart Manager à la mise à jour RC11.2 ; nombre de PID et cause non confirmés. Recette du vrai exe installé renforcée pour vérifier la fermeture GUI et l'absence de processus résiduels, ainsi qu'après les rendus PDF. Aucun changement applicatif. Voir [diagnostic BUG-008](../diagnostics/FERMETURE_WINDOWS_BUG008.md). Qualification Windows à exécuter. main/qt : recette spécifique wx, pas de propagation aveugle. REPRISE=BLOCKED tant que la recette n'est pas exécutée et la cause comprise.
