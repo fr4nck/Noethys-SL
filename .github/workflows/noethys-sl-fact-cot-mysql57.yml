@@ -8,6 +8,13 @@ on:
     paths:
       - 'tests/test_noethys_sl_facturation_cotisations_mysql.py'
       - '.github/workflows/noethys-sl-fact-cot-mysql57.yml'
+  pull_request:
+    branches: [main, wx, qt]
+    paths:
+      - 'noethys/Utils/UTILS_Adhesions.py'
+      - 'noethys/Utils/UTILS_Adhesions_echeances.py'
+      - 'tests/test_noethys_sl_facturation_cotisations_mysql.py'
+      - '.github/workflows/noethys-sl-fact-cot-mysql57.yml'
   workflow_dispatch:
 
 permissions:
