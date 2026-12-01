@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## RC11.3 — lancement du candidat Windows (01/12/2026)
+
+Base wx `f380347a44600c4210f4877cf1a2a957911246a9` ; main `8e60674f180676eecc6098014c5e90fda68978d0` ; qt `ea441d12f8931a176b46b68316fec1a458841571`. Comparaison du contenu avec la RC11.2 qualifiée (`7b54a89829887cd090126100f5c686a7a643ae17`) : uniquement affichage 003/004, BUG-009, recette BUG-008 et documentation/CI. Aucune fusion globale ni modification supplémentaire du métier. Version publique 0.1.0 RC11.3 sur wx seulement ; historique et version interne 1.3.4.4 préservés. Nouveau workflow `.github/workflows/noethys-sl-rc113-windows.yml` reprend la qualification RC11.2 et ajoute une recette graphique Connecthys autonome ainsi que les modules d'affichage à contrôler dans l'exe ; les commits ordinaires ne doivent pas annuler le candidat. Artefacts uniquement après réussite des barrières, rétention 30 jours. Voir [notes du candidat](../releases/noethys-sl-0.1.0-rc.11.3.md). Pas de publication ni migration. REPRISE=BLOCKED tant que les résultats du nouveau SHA, artefacts vérifiés et validation opérateur sur copie isolée ne sont pas disponibles.
+
 ## Prochain candidat wx — affichage Connecthys et BUG-009 (01/12/2026)
 
 Sources wx `b1a24c9bffe573f1230af6fe53ab166ca1762fe3`, main `8e60674f180676eecc6098014c5e90fda68978d0`, qt `ea441d12f8931a176b46b68316fec1a458841571`.

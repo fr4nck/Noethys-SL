@@ -1,3 +1,12 @@
+Version Noethys SL 0.1.0 RC11.3 (01/12/2026) :
+
+- Connecthys : nom et prénom de l'enfant, activité et groupe de l'inscription dans le descriptif des réservations ; détail chronologique exhaustif, contexte par ligne si plusieurs enfants ou accueils.
+- Connecthys : situation familiale intégrée dans Demande > Informations, sans encadré bleu ; soldes, factures impayées, adhésion, montants de la période et ventilation conservés.
+- Facturation : contrôle des adhésions limité à l'année civile de la dernière date facturable ; les adhésions antérieures encore valides restent prises en compte et leur durée ne change pas.
+- Facturation : exclusion des cotisations non facturées hors de l'année retenue, y compris des reports dynamiques ; les dettes déjà facturées, les autres prestations et le solde comptable global sont conservés.
+- Recette Windows : contrôle de la fermeture normale et de l'absence de processus Noethys résiduels après PDF et traitement Connecthys ; l'incident initial de fermeture reste non reproduit.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC11.2 (01/12/2026) :
 
 - Facturation collective : connexion de lecture MySQL unique par contrôle nominal des cotisations, cache local des recherches de titulaires et reprise complète bornée en cas de rupture reconnue ; historique, règles métier et transactions inchangés.
