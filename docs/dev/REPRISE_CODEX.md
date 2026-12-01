@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## BUG-009 — cotisations anciennes déjà enregistrées (01/12/2026)
+
+Source commune 8e60674f180676eecc6098014c5e90fda68978d0 ; base wx ff8a1d7bc7b1d59212f83c28ae017637ba325a14. Validation direction : exclusion des cotisations non facturées hors année facturable et de leurs reports, sans effacer les prestations, les dettes déjà facturées ou le solde global. Adaptation limitée à GetDonnees, conservation du lecteur wx et du moteur d'émission existants. Voir [règle](../diagnostics/ADHESIONS_ANNEE_BUG009.md). Nouvelle recette SQLite intégrée à la CI rapide. REPRISE=BLOCKED tant que cette recette n'est pas validée. Pas de nouvelle RC ni déploiement.
+
 ## BUG-009 — contrôle annuel des adhésions (01/12/2026)
 
 Décision métier : année civile de la dernière date facturable, y compris facturation d'un mois passé ; pas de régularisation automatique des années antérieures. Voir [règle et recette](../diagnostics/ADHESIONS_ANNEE_BUG009.md). Bases comparées : main 6abfa255c3a0c4dee0375c5c42afbf121a5218f3, wx d1e8fd61e2bd09fa097b7a616cdd31843ae08ccc, qt 57faaac590d774443c3cac92fbba5ff2ca617580. wx : correctifs BUG-007 et BUG-009 intégrés dans les sources, requalification requise. Main/qt : propagation ciblée des sections communes à vérifier avant prochaine publication. Aucun changement de schéma ni nouvelle RC. REPRISE=BLOCKED tant que la recette du nouveau SHA et les preuves ne sont pas disponibles.

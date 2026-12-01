@@ -204,6 +204,80 @@ def _dict_options_minimal(IDmodele):
 
 
 class FacturePrestationSansActiviteTests(unittest.TestCase):
+    def test_bug009_anciennes_cotisations_exclues_et_reports_preserves(self):
+        from Utils import UTILS_Facturation
+        D = datetime.date
+        base, _modele = _creer_base_facture_avec_prestation_sans_activite()
+        self.addCleanup(base.fermer)
+        # Facture déjà émise en 2025 : sa dette de 25 euros reste dans les reports.
+        base.db.ExecuterReq("UPDATE factures SET date_debut='2025-12-01', date_fin='2025-12-31', date_edition='2025-12-31', regle=0, solde=25;")
+        base.db.ExecuterReq("UPDATE prestations SET date='2025-12-01' WHERE IDfacture=1;")
+        base.db.Commit()
+        base.inserer("prestations",
+            ["IDprestation", "IDcompte_payeur", "date", "categorie", "label",
+             "montant_initial", "montant", "IDactivite", "IDfacture", "IDfamille", "IDindividu"],
+            [(201,1,"2025-12-31","cotisation","Ancienne non facturee",9,9,None,None,1,2),
+             (202,1,"2025-12-31","consommation","Ancien repas",11,11,10,None,1,2),
+             (203,1,"2026-01-01","cotisation","Janvier",7,7,None,None,1,2),
+             (204,1,"2026-11-02","consommation","Repas courant",40,40,10,None,1,2),
+             (205,1,"2026-11-03","cotisation","Cotisation courante",8,8,None,None,1,2)])
+        with RedirectionGestionDB(base.chemin):
+            fac = UTILS_Facturation.Facturation()
+            params = dict(liste_activites=[10], date_debut=D(2026,11,1),
+                          date_fin=D(2026,11,30), date_edition=D(2026,12,1),
+                          prestations=["consommation","cotisation"])
+            courant = fac.GetDonnees(**params)[1]
+            self.assertEqual(set(courant["listeIDprestations"]), {204,205})
+            self.assertEqual(courant["total"], 48)
+            # 25 déjà facturés + 11 ancienne consommation + 7 cotisation 2026.
+            self.assertEqual(courant["total_reports"], 43)
+            self.assertEqual(courant["solde_avec_reports"], 91)
+            etendu = fac.GetDonnees(date_anterieure=D(2025,1,1), **params)[1]
+            self.assertEqual(set(etendu["listeIDprestations"]), {202,203,204,205})
+            self.assertEqual(etendu["total"], 66)
+            self.assertEqual(etendu["total_reports"], 25)
+            self.assertEqual(etendu["solde_avec_reports"], 91)
+            # Une facture explicite de décembre 2025 en janvier 2026 peut
+            # inclure ses propres cotisations, mais pas celles d'une autre année.
+            ancien = fac.GetDonnees(liste_activites=[10], date_debut=D(2025,12,1),
+                date_fin=D(2025,12,31), date_edition=D(2026,1,10),
+                prestations=["consommation","cotisation"])[1]
+            self.assertEqual(set(ancien["listeIDprestations"]), {201,202})
+            self.assertEqual(ancien["total"], 20)
+        self.assertEqual(base.db.cursor.execute(
+            "SELECT IDfacture FROM prestations WHERE IDprestation=201;").fetchone(), (None,))
+        self.assertEqual(base.db.cursor.execute(
+            "SELECT COUNT(*) FROM prestations;").fetchone(), (7,))
+
+    def test_bug009_reedition_conserve_les_lignes_deja_facturees(self):
+        from Utils import UTILS_Facturation
+        D = datetime.date
+        base, _modele = _creer_base_facture_avec_prestation_sans_activite()
+        self.addCleanup(base.fermer)
+        # Une ancienne cotisation déjà rattachée reste sur la facture émise.
+        base.db.ExecuterReq("UPDATE prestations SET date='2025-12-31' WHERE IDprestation=101;")
+        base.db.Commit()
+        base.inserer("prestations",
+            ["IDprestation", "IDcompte_payeur", "date", "categorie", "label",
+             "montant_initial", "montant", "IDactivite", "IDfacture", "IDfamille", "IDindividu"],
+            [(201,1,"2025-12-31","cotisation","Non facturee",9,9,None,None,1,2),
+             (202,1,"2025-12-31","consommation","Ancienne consommation",11,11,10,None,1,2)])
+        with RedirectionGestionDB(base.chemin):
+            fac = UTILS_Facturation.Facturation()
+            compte = fac.GetDonnees(listeFactures=[{
+                "IDfacture":1, "date_debut":D(2026,9,1), "date_fin":D(2026,9,30),
+                "date_edition":D(2026,9,30), "date_echeance":None,
+                "mention1":"", "mention2":"", "mention3":""}])[1]
+            self.assertEqual(set(compte["listeIDprestations"]), {100,101})
+            self.assertEqual(compte["total"], 25)
+            self.assertEqual(compte["total_reports"], 11)
+
+    def test_bug009_annee_de_derniere_date_facturable(self):
+        from Utils import UTILS_Facturation as F
+        D = datetime.date
+        self.assertEqual(F._AnneeCotisationsFacturation(D(2026,12,31), D(2027,1,5)), 2026)
+        self.assertEqual(F._AnneeCotisationsFacturation(D(2027,1,31), D(2026,12,1)), 2026)
+
     def _generer_pdf(self):
         from Utils import UTILS_Facturation
 
