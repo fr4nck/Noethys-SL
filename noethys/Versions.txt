@@ -1,3 +1,9 @@
+Version Noethys SL 0.1.0 RC11.2 (01/12/2026) :
+
+- Facturation collective : connexion de lecture MySQL unique par contrôle nominal des cotisations, cache local des recherches de titulaires et reprise complète bornée en cas de rupture reconnue ; historique, règles métier et transactions inchangés.
+- Commandes de repas : suppression du second tableau récapitulatif interne dans le PDF et conservation du tableau historique, du contrôle des quantités et des champs de fusion des e-mails.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC11.1 (16/11/2026) :
 
 - Facturation : émission d'un lot en transaction unique, rattachement des prestations contrôlé, numéros attribués sous verrou et rollback en cas d'échec ; ne pas mélanger anciennes et nouvelles versions entre postes.

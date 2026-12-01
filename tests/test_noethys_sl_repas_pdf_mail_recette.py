@@ -124,12 +124,15 @@ class RecettePDFMailerTests(unittest.TestCase):
             self.assertEqual(champs["{REPAS_SANS_PORC}"], "7")
             self.assertTrue(path.read_bytes().startswith(b"%PDF-"))
             self.assertGreater(path.stat().st_size, 1000)
-            recap = story[-1]
-            line = recap[1]
-            self.assertEqual(line, [
-                "19/10/2026", "Site A / midi", "18", "32", "3/1/1",
-                "37", "7", "55",
-            ])
+            # Le PDF doit garder uniquement le tableau historique.
+            self.assertEqual(len(story), 2)  # bandeau historique + tableau de commande
+            self.assertEqual(story[0][0][0], "Commande des repas")
+            tableau = story[1]
+            self.assertEqual(tableau[0], ["Date"] + [
+                "Repas %s" % role for role, _ in CATEGORIES])
+            self.assertEqual(tableau[1][1:], [str(v) for _, v in CATEGORIES])
+            self.assertEqual(tableau[-1][1:], [str(v) for _, v in CATEGORIES])
+
 
     def test_pdf_refuse_sans_confirmation_recente(self):
         fake, _ = fausse_commande()

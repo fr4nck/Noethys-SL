@@ -1,5 +1,15 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## RC11.2 — correctifs bloquants BUG-005 et BUG-007 (01/12/2026)
+
+Base wx : 68127085057a4f197801fe3b474c95e478e3af1b. Construction RC11.1 de référence : 1f95d8a7ce841c92f552dfbee73c145a083c782e (run 43951042067). Aucun retour à main RC4. Comparaison des fichiers concernés main/wx/qt : main d1020dbae9771eefadd561ecdd2277a7e034c97d ; qt 57faaac590d774443c3cac92fbba5ff2ca617580. Les fichiers d'échéances et les tests SQLite sont identiques avant correction ; Adhesions.py et la commande de repas divergent, donc adaptation ciblée sur wx. Pas de merge global ni suppression de WIP.
+
+- wx : les deux correctifs intégrés pour candidat, qualification et artefacts en attente ; notes et identité RC11.2 uniquement sur wx.
+- main : BUG-007 préparé dans PR #450 (MySQL 8 PASS, run 46669944217) et BUG-005 dans la référence de travail conservée ; intégration canonique et qualification en attente.
+- qt : corrections communes en attente d'adaptation et de qualification ; aucune publication Qt.
+
+Le candidat de dépannage ne change ni l'export Océane existant ni les règles sans porc, ne modifie pas le réseau, ne crée aucune migration. Pas de test sur la production ni d'autorisation de publication stable. Conserver les preuves CI et vérifier le retour arrière avant déploiement. REPRISE=BLOCKED tant que les artefacts et leurs empreintes ne sont pas disponibles.
+
 ## FACT-COT — contrôle des cotisations non coercitif (10/11/2026)
 
 **Demande terrain :** erreur MySQL 2005 / 11001 lors de la facturation de
