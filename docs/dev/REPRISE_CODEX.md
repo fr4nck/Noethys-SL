@@ -1,5 +1,9 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## P1 Connecthys — candidat Windows RC11.4 (10/12/2026)
+
+Candidat distinct RC11.4 : identité publique et notes de versions mises à jour ; compatibilité interne 1.3.4.4 préservée. Profil de construction Windows dédié `noethys-sl-hotfix-reservations-p1.yml`, dérivé du Hotfix existant sans modifier ses contrôles historiques, avec liste fermée de fichiers et référence de comparaison `6f676cb29a60f19406f11a711370a7a837207ede`. Source de la garde : `cc8c46fdc997ba68f692ce7ef638e179baf93c8e`. Déclencheur explicite de candidat, sans publication automatique. Preuves du binaire, recette mixte installée et autorisation de production encore à obtenir ; REPRISE=BLOCKED. Voir [notes RC11.4](../releases/noethys-sl-0.1.0-rc.11.4.md).
+
 ## P1 Connecthys — remplacement Journée / demi-journée (10/12/2026)
 
 **Incident de production, #435** : une action comprenant suppression de Journée et ajout Après-midi a été enregistrée comme traitée avec la seule suppression. Le prévol de `planifier_priorites` lit la Journée antérieure, écarte l'ajout (`journee_deja_presente`) et laisse passer la suppression. Aucune donnée familiale reproduite dans ce dépôt.

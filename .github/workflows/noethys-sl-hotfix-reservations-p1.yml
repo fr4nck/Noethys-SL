@@ -1,0 +1,458 @@
+name: Noethys SL wx - Hotfix reservations P1 RC11.4 (Setup + portable)
+# Candidat de depannage ; jamais de publication ou de production automatique.
+on:
+  push:
+    branches: [wx]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noethys-sl-hotfix-reservations-p1-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  hotfix:
+    if: >-
+      github.ref == 'refs/heads/wx' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[candidate reservations p1]')))
+    name: Hotfix reservations P1 - controles cibles et paquet Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONPATH: ${{ github.workspace }}\noethys;${{ github.workspace }}\tests;${{ github.workspace }}
+      HOTFIX_BASELINE: '6f676cb29a60f19406f11a711370a7a837207ede'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: STOP-GATE - verifier le perimetre exact du Hotfix
+        shell: pwsh
+        run: |
+          $base = $env:HOTFIX_BASELINE
+          if ($base -cnotmatch '^[a-f0-9]{40}$') { throw 'SHA de reference complet obligatoire' }
+          git merge-base --is-ancestor $base $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'La reference doit etre un ancetre du candidat wx' }
+          $paths = @(git diff --name-only --no-renames $base $env:GITHUB_SHA)
+          if ($LASTEXITCODE -ne 0) { throw 'Comparaison de sources impossible' }
+          $allow = @(
+            'noethys/Identite.py',
+            'noethys/Versions.txt',
+            'noethys/Utils/UTILS_Portail_reservations.py',
+            'noethys/Dlg/DLG_Saisie_portail_demande.py',
+            'tests/test_connecthys_priorites_435.py',
+            'tests/test_vanilla_identite_noethys_sl.py',
+            '.github/workflows/noethys-sl-hotfix-reservations-p1.yml',
+            'docs/dev/REPRISE_CODEX.md',
+            'docs/releases/noethys-sl-0.1.0-rc.11.4.md'
+          )
+          $hors = @($paths | Where-Object { $_ -cnotin $allow })
+          $paths | ForEach-Object { Write-Host "DELTA: $_" }
+          if ($hors.Count -ne 0) { throw ("Hotfix hors perimetre : " + ($hors -join ', ') + " ; utiliser la RC complete ou qualifier un nouveau profil") }
+          Write-Host "HOTFIX_SCOPE=PASS; BASE=$base; HEAD=$env:GITHUB_SHA"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+          cache: pip
+
+      - name: Installer les dépendances
+        shell: pwsh
+        run: |
+          Get-Content requirements.txt |
+            Where-Object { $_.Trim() -ne 'pyttsx' } |
+            Set-Content requirements-noethys-sl-ci.txt -Encoding UTF8
+          python -m pip install --upgrade pip wheel
+          python -m pip install -r requirements-noethys-sl-ci.txt
+          python -m pip install pyttsx3 wxPython==4.2.5 'pyinstaller>=6,<7' pywinauto==0.6.9
+
+      - name: Syntaxe, version publique et compatibilite interne
+        shell: pwsh
+        run: |
+          python -m compileall -q noethys tests
+          if ($LASTEXITCODE -ne 0) { throw 'Syntaxe Python invalide' }
+          $version = (python -c "import Identite; print(Identite.PRODUCT_VERSION)").Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^\d+\.\d+\.\d+-rc\.\d+(\.\d+)*$') { throw 'Version publique RC invalide' }
+          if ($version -cne '0.1.0-rc.11.4') { throw 'Version RC11.4 obligatoire pour ce candidat' }
+          "HOTFIX_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          python -c "from PIL import Image; im=Image.open('noethys/Static/Images/Interface/NoethysSL/Splashscreen_SL.png'); assert im.size==(599,239); im.verify()"
+          if ($LASTEXITCODE -ne 0) { throw 'Splash invalide' }
+
+      - name: Gardes communes - reseau, identite, transactions, Connecthys et PDF
+        run: >-
+          python -m unittest -v
+          tests.test_000_garde_reseau
+          tests.test_vanilla_identite_noethys_sl
+          tests.test_noethys_sl_changelog
+          tests.test_vanilla_candidate_contract
+          tests.test_noethys_sl_backup_zip_lifecycle
+          tests.test_noethys_sl_backup_network_config
+          tests.test_noethys_sl_mysql_returncode
+          tests.test_noethys_sl_mysql_restore_watchdog
+          tests.test_connecthys_config_privacy_rc105
+          tests.test_connecthys_config_atomic_rc105
+          tests.test_connecthys_ssh_pinning_rc105
+          tests.test_connecthys_models_pinning_rc105
+          tests.test_connecthys_priorites_435
+          tests.test_connecthys_ui3c_sauvegarde
+          tests.test_connecthys_ui3c1_reconciliation
+          tests.test_connecthys_reservations_progress
+          tests.test_noethys_sl_portail_repas
+          tests.test_connecthys_concurrence_actions.FamilleSQLiteTests
+          tests.test_ui432_factures_proprietaire
+          tests.test_ui432k_pdf_activation
+          tests.test_ui432k_pdf_atomique
+          tests.test_ui432k_pdf_processus
+          tests.test_ui432k_pdf_processus_win32
+          tests.test_ui432k_pdf_lot
+
+      - name: BUG-007 - facturation et adhesions sur donnees fictives
+        run: >-
+          python -m unittest -v
+          tests.test_noethys_sl_adhesions
+          tests.test_noethys_sl_adhesions_echeances
+          tests.test_noethys_sl_adhesions_dns_2005
+          tests.test_noethys_sl_facturation_cotisations_erreur
+          tests.test_noethys_sl_facturation_selection_humaine
+          tests.test_noethys_sl_adhesions_facturation_wx
+          tests.test_noethys_sl_adhesions_activites
+          tests.test_noethys_sl_adhesions_inscriptions
+          tests.test_noethys_sl_adhesions_inscriptions_wx
+          tests.test_noethys_sl_adhesions_titulaire
+          tests.test_noethys_sl_adhesions_concurrence
+          tests.test_noethys_sl_factures_lot
+          tests.test_noethys_sl_facture_export_options
+
+      - name: BUG-005 - commandes repas, PDF, mail, regimes et Oceane
+        run: >-
+          python -m unittest -v
+          tests.test_noethys_sl_repas_alimentaires
+          tests.test_noethys_sl_repas_source
+          tests.test_noethys_sl_repas_totaux
+          tests.test_noethys_sl_repas_validation
+          tests.test_noethys_sl_repas_validation_dialog
+          tests.test_noethys_sl_repas_sqlite_recette
+          tests.test_noethys_sl_repas_pdf_mail_recette
+          tests.test_noethys_sl_repas_regimes
+          tests.test_noethys_sl_repas_regimes_ui
+          tests.test_noethys_sl_repas_regimes_2b
+          tests.test_noethys_sl_repas_2c
+          tests.test_noethys_sl_repas_2c_wx_integration
+          tests.test_noethys_sl_repas_oceane
+          tests.test_noethys_sl_repas_oceane_export
+          tests.test_noethys_sl_repas_oceane_restes
+          tests.test_noethys_sl_oceane_portail
+
+      - name: Construire le binaire wxPython
+        run: pyinstaller --noconfirm --clean packaging/vanilla-noethys.spec
+
+      - name: Vérifier le moteur de sauvegarde embarqué dans Noethys.exe
+        shell: pwsh
+        run: |
+          $liste = Join-Path $env:RUNNER_TEMP 'modules-noethys-rc105.txt'
+          pyi-archive_viewer -l -r dist/Noethys/Noethys.exe | Set-Content -LiteralPath $liste
+          if ($LASTEXITCODE -ne 0) { throw 'Inventaire PyInstaller impossible' }
+          foreach ($module in @('Utils.UTILS_Factures_lot', 'Utils.UTILS_MySQL_restore', 'Utils.UTILS_Portail_reconciliation', 'Utils.UTILS_Portail_reservations', 'Dlg.DLG_AFAS2_Declarations', 'Utils.UTILS_AFAS2_Calcul', 'Utils.UTILS_AFAS2_Declaration', 'Utils.UTILS_AFAS2_Presets', 'Utils.UTILS_Adhesions_echeances', 'Utils.UTILS_MySQL_backup', 'Utils.UTILS_Sauvegarde_auto', 'Utils.UTILS_Portail_synchro', 'Utils.UTILS_Portail_securite', 'Utils.UTILS_Portail_controle', 'Utils.UTILS_Documents_Controle_RC105', 'Ctrl.CTRL_Portail_serveur', 'Utils.UTILS_Depannage', 'Utils.UTILS_Attente', 'concurrent.futures.thread')) {
+            if (-not (Select-String -LiteralPath $liste -SimpleMatch -Pattern $module -Quiet)) {
+              throw "Module critique absent du paquet : $module"
+            }
+          }
+
+      - name: Télécharger l'archive officielle MySQL 5.7.44 (empreinte épinglée)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'mysql-5.7.44-winx64.zip'
+          Invoke-WebRequest -Uri 'https://cdn.mysql.com/archives/mysql-5.7/mysql-5.7.44-winx64.zip' -OutFile $zip
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne 'aed661fe8120254a1dc30f5a4d5de346681922f4847cf025e2d4084eca78e70e') {
+            throw "Empreinte inattendue de l'archive MySQL : $hash"
+          }
+
+      - name: Livrer les clients mysql/mysqldump 5.7 (sans serveur) et vérifier leurs DLL
+        shell: pwsh
+        run: |
+          python -m pip install pefile==2024.8.26
+          python packaging/assembler_client_mysql.py (Join-Path $env:RUNNER_TEMP 'mysql-5.7.44-winx64.zip') dist/Noethys
+          if ($LASTEXITCODE -ne 0) { throw 'Assemblage des clients MySQL en échec' }
+
+      - name: Recette réelle sauvegarde/restauration (MySQL 5.7.44 local jetable, clients livrés)
+        shell: pwsh
+        env:
+          NOETHYS_TEST_MYSQL_HOST: 127.0.0.1
+          NOETHYS_TEST_MYSQL_PORT: '3399'
+          NOETHYS_TEST_MYSQL_USER: recette
+          # Mot de passe synthétique piégé : '#', ';', guillemets, antislash, accent, espace final.
+          NOETHYS_TEST_MYSQL_PASSWORD: 'P#w;d "x\y''z é '
+          NOETHYS_TEST_MYSQL_EXIGER: '1'
+          PYTHONIOENCODING: utf-8
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'mysql57-recette'
+          python -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); [z.extract(m, sys.argv[2]) for m in z.namelist() if m.startswith('mysql-5.7.44-winx64/share/') or m == 'mysql-5.7.44-winx64/bin/mysqld.exe']" (Join-Path $env:RUNNER_TEMP 'mysql-5.7.44-winx64.zip') $base
+          $root = Join-Path $base 'mysql-5.7.44-winx64'
+          $data = Join-Path $base 'data'
+          & "$root/bin/mysqld.exe" --no-defaults --initialize-insecure "--basedir=$root" "--datadir=$data"
+          if ($LASTEXITCODE -ne 0) { throw 'Initialisation du serveur MySQL jetable en échec' }
+          $serveur = Start-Process -WindowStyle Hidden -FilePath "$root/bin/mysqld.exe" -PassThru -ArgumentList @(
+            '--no-defaults', "--basedir=$root", "--datadir=$data", '--port=3399',
+            '--bind-address=127.0.0.1', '--character-set-server=utf8')
+          try {
+            python tests/recette_mysql_jetable_preparer.py
+            if ($LASTEXITCODE -ne 0) { throw 'Préparation du serveur de recette en échec' }
+            $env:NOETHYS_TEST_MYSQL_APP_DIR = (Resolve-Path 'dist/Noethys').Path
+            python -m unittest tests.test_noethys_sl_mysql_client_embarque tests.test_noethys_sl_rc73_mysql tests.test_noethys_sl_adhesions_echeances_mysql tests.test_noethys_sl_adhesions_inscriptions_mysql tests.test_noethys_sl_facturation_cotisations_mysql tests.test_noethys_sl_repas_regimes_mysql tests.test_connecthys_reprises_mysql.SuiviConnecthysMySQLTests tests.test_connecthys_concurrence_actions.ActionsMySQLTests -v
+            if ($LASTEXITCODE -ne 0) { throw 'Recette réelle sauvegarde/restauration en échec' }
+            # UI-432K : le moteur isole MySQL est obligatoire avant publication.
+            python -m unittest -v tests.test_ui432k_pdf_mysql
+            if ($LASTEXITCODE -ne 0) { throw 'UI-432K : PDF MySQL isole non qualifie' }
+          }
+          finally {
+            Stop-Process -Id $serveur.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Vérifier le contenu et enregistrer la provenance
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/Noethys/Noethys.exe')) { throw 'Noethys.exe absent' }
+          foreach ($resource in @('Static', 'Versions.txt', 'Licence.txt', 'Icone.ico')) {
+            if (-not (Test-Path (Join-Path 'dist/Noethys' $resource))) {
+              throw "Ressource absente : $resource"
+            }
+          }
+          if (-not (Test-Path 'dist/Noethys/Static/Images/Interface/NoethysSL/Splashscreen_SL.png')) {
+            throw 'Splash Noethys SL absent du paquet'
+          }
+          if (Test-Path 'dist/Noethys/_internal') { throw 'Layout PyInstaller incompatible' }
+          @(
+            'Produit: Noethys SL'
+            'Interface: wxPython'
+            "Version publique: $env:HOTFIX_VERSION"
+            'Canal: Hotfix - candidat pour recette isolee'
+            'Profil: Connecthys P1 - protection des remplacements de reservation'
+            'Version interne: 1.3.4.4 ; aucune migration'
+            "Base de comparaison: $env:HOTFIX_BASELINE"
+            "Commit: $env:GITHUB_SHA"
+            "Branche: $env:GITHUB_REF_NAME"
+            "Workflow run: $env:GITHUB_RUN_ID"
+            "Build UTC: $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+          ) | Set-Content -Path 'dist/Noethys/BUILD-INFO.txt' -Encoding UTF8
+          New-Item -ItemType Directory -Path 'windows-output' -Force | Out-Null
+
+      - name: Vérifier le démarrage sur runner Windows isolé
+        shell: pwsh
+        run: |
+          # Un processus encore vivant ne prouve rien : exiger que le
+          # diagnostic de démarrage atteigne la fin de l'initialisation wx.
+          $diagnostics = Join-Path $env:RUNNER_TEMP 'diagnostics-demarrage'
+          New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
+          $diagnostic = Join-Path $diagnostics 'demarrage-installable.log'
+          $env:NOETHYS_DIAGNOSTIC_DEMARRAGE = $diagnostic
+          $env:NOETHYS_DIAGNOSTIC_DELAI_PILES = '20'
+          $process = Start-Process -WindowStyle Hidden -FilePath 'dist/Noethys/Noethys.exe' -PassThru
+          $limite = [DateTime]::UtcNow.AddSeconds(120)
+          $atteint = $false
+          while ([DateTime]::UtcNow -lt $limite -and -not $process.HasExited) {
+            if ((Test-Path $diagnostic) -and (Select-String -LiteralPath $diagnostic -Pattern ' ETAPE oninit_fin' -Quiet)) {
+              $atteint = $true
+              break
+            }
+            Start-Sleep -Seconds 2
+          }
+          $vivant = -not $process.HasExited
+          if ($vivant) { Stop-Process -Id $process.Id -Force }
+          if (Test-Path $diagnostic) {
+            Select-String -LiteralPath $diagnostic -Pattern ' (DEBUT|ETAPE|EXCEPTION|FIN_PROCESSUS)' | ForEach-Object { Write-Host $_.Line }
+          }
+          if (-not $atteint) {
+            if (Test-Path $diagnostic) { Get-Content -LiteralPath $diagnostic -Tail 80 }
+            else { Write-Host 'Aucun diagnostic écrit : blocage avant le premier module Python.' }
+            if (-not $vivant) { Write-Host "Code de sortie : $($process.ExitCode)" }
+            throw 'Noethys.exe n''a pas terminé son initialisation (ETAPE oninit_fin absente)'
+          }
+          Write-Host 'Noethys.exe a terminé son initialisation wx.'
+
+      - name: Préparer et fabriquer le Setup (sans profil Portable)
+        shell: pwsh
+        run: |
+          if (Test-Path 'dist/Noethys/Portable') {
+            throw 'Un profil Portable ne doit jamais se trouver dans le Setup'
+          }
+          Copy-Item 'dist/Noethys' 'dist/Noethys-installable' -Recurse
+          if (-not (Test-Path 'dist/Noethys-installable/mysql-client/bin/mysqldump.exe')) {
+            throw 'Clients MySQL absents du contenu du Setup'
+          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "Échec installation Inno Setup ($LASTEXITCODE)" }
+          }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe introuvable' }
+          & $iscc "/DMyAppVersion=$env:HOTFIX_VERSION" 'packaging\vanilla-installer.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué : $LASTEXITCODE" }
+          if (-not (Test-Path 'installer-output/Noethys-Vanilla-Setup.exe')) { throw 'Setup absent' }
+          Copy-Item 'installer-output/Noethys-Vanilla-Setup.exe' "windows-output/Noethys-SL-$($env:HOTFIX_VERSION)-Hotfix-Setup.exe"
+
+      - name: UI-432K - installer le Setup et qualifier le PDF spawn reel avant publication
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $exeSetup = (Resolve-Path 'installer-output/Noethys-Vanilla-Setup.exe').Path
+          $cible = Join-Path $env:RUNNER_TEMP 'Noethys-UI432K-Hotfix-Test'
+          $journal = Join-Path $env:RUNNER_TEMP 'UI432K-Hotfix-Setup.log'
+          $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-',
+                       "/DIR=`"$cible`"", "/LOG=`"$journal`"")
+          $installation = Start-Process -FilePath $exeSetup -ArgumentList $options -Wait -PassThru
+          if ($installation.ExitCode -ne 0) { throw 'Setup UI-432K de recette : installation impossible' }
+          $exe = Join-Path $cible 'Noethys.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Noethys.exe installe introuvable' }
+          $regle = 'CI-Hotfix-UI432K-PDF-Sortant-Interdit'
+          try {
+            netsh advfirewall firewall add rule name="$regle" dir=out action=block program="$exe" enable=yes
+            if ($LASTEXITCODE -ne 0) { throw 'UI-432K : garde reseau installable impossible' }
+            python -u tests/recette_ui432k_pdf_installe.py $exe
+            if ($LASTEXITCODE -ne 0) { throw 'UI-432K : PDF enfant PyInstaller installe non qualifie' }
+          }
+          finally {
+            netsh advfirewall firewall delete rule name="$regle" | Out-Null
+          }
+
+      - name: Connecthys - clics dans le Setup installe sur base fictive
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $cible = Join-Path $env:RUNNER_TEMP 'Noethys-UI432K-Hotfix-Test'
+          $exe = Join-Path $cible 'Noethys.exe'
+          $provenance = Join-Path $cible 'BUILD-INFO.txt'
+          if (-not (Select-String -LiteralPath $provenance -SimpleMatch "Commit: $env:GITHUB_SHA" -Quiet)) {
+            throw 'Provenance du Setup installe incoherente'
+          }
+          $portable = Join-Path $cible 'Portable'
+          New-Item -ItemType Directory -Path $portable -Force | Out-Null
+          python tests/recette_creer_fichier_fictif.py . $portable
+          if ($LASTEXITCODE -ne 0) { throw 'Base Connecthys fictive impossible' }
+          $base = Join-Path $portable 'Data/Recette_DATA.dat'
+          $sortie = Join-Path $env:RUNNER_TEMP 'connecthys-hotfix-installe'
+          $regle = 'CI-HOTFIX-Connecthys-Sortant-Interdit'
+          try {
+            netsh advfirewall firewall add rule name="$regle" dir=out action=block program="$exe" enable=yes
+            if ($LASTEXITCODE -ne 0) { throw 'Blocage reseau du binaire Connecthys impossible' }
+            python tests/recette_connecthys_installe_clicks.py $exe $base $sortie
+            if ($LASTEXITCODE -ne 0) { throw 'Recette Connecthys du Setup installe en echec' }
+          }
+          finally {
+            netsh advfirewall firewall delete rule name="$regle" | Out-Null
+          }
+
+      - name: Créer le véritable ZIP portable Hotfix
+        shell: pwsh
+        run: |
+          # Compress-Archive omet les dossiers vides : sans ce fichier, le ZIP
+          # « portable » RC4/RC5 n'avait pas de dossier Portable/ (profil %APPDATA%).
+          New-Item -ItemType Directory -Path 'dist/Noethys/Portable' -Force | Out-Null
+          Copy-Item 'packaging/portable/README.txt' 'dist/Noethys/Portable/README.txt' -ErrorAction Stop
+          Add-Content -Path 'dist/Noethys/BUILD-INFO.txt' -Value 'Portable mode: enabled (Portable/)'
+          $zip = "windows-output/Noethys-SL-$($env:HOTFIX_VERSION)-Hotfix-Windows-portable.zip"
+          Compress-Archive -Path 'dist/Noethys/*' -DestinationPath $zip -ErrorAction Stop
+          if (-not (Test-Path $zip) -or (Get-Item $zip).Length -eq 0) {
+            throw 'Archive portable absente ou vide'
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try { $entrees = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }) }
+          finally { $archive.Dispose() }
+          foreach ($attendu in @('Noethys.exe', 'Portable/README.txt', 'mysql-client/bin/mysql.exe',
+                                 'mysql-client/bin/mysqldump.exe', 'mysql-client/bin/msvcp140.dll',
+                                 'mysql-client/bin/vcruntime140.dll', 'mysql-client/bin/vcruntime140_1.dll',
+                                 'mysql-client/LICENSE', 'mysql-client/LISEZMOI-NOETHYS.txt')) {
+            if ($entrees -notcontains $attendu) { throw "Entrée absente du ZIP portable : $attendu" }
+          }
+
+      - name: Qualifier deux demarrages portables et la persistance de Config.json
+        shell: pwsh
+        run: ./scripts/verify_windows_portable_rc105.ps1
+
+      - name: Conserver les diagnostics de démarrage (même en échec)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Noethys-SL-${{ env.HOTFIX_VERSION }}-Hotfix-diagnostics-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/diagnostics-demarrage/*
+            ${{ runner.temp }}/connecthys-hotfix-installe/*
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Calculer les empreintes SHA-256
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem 'windows-output' -File |
+            Where-Object { $_.Extension -in @('.zip', '.exe') } |
+            Sort-Object Name)
+          if ($files.Count -ne 2) { throw "Deux livrables attendus, obtenu(s) : $($files.Count)" }
+          $checksums = @($files | ForEach-Object {
+            "{0}  {1}" -f ((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()), $_.Name
+          })
+          $checksums | Set-Content -Path 'windows-output/SHA256SUMS.txt' -Encoding Ascii
+          $checksums | ForEach-Object { Write-Host $_ }
+
+      - name: Vérifier les fichiers et la version du candidat avant recette
+        shell: pwsh
+        run: |
+          $expected = @(
+            "windows-output/Noethys-SL-$($env:HOTFIX_VERSION)-Hotfix-Setup.exe"
+            "windows-output/Noethys-SL-$($env:HOTFIX_VERSION)-Hotfix-Windows-portable.zip"
+            'windows-output/SHA256SUMS.txt'
+            "docs/releases/noethys-sl-$env:HOTFIX_VERSION.md"
+          )
+          foreach ($path in $expected) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "Fichier Hotfix absent : $path" }
+          }
+          python -c "import os, Identite; assert Identite.PRODUCT_VERSION == os.environ['HOTFIX_VERSION']"
+          if ($LASTEXITCODE -ne 0) { throw 'Identite Hotfix incoherente' }
+          if ($env:GITHUB_REF_NAME -ne 'wx') { throw 'Hotfix doit provenir de wx' }
+          # Controler les deux hashes et le SHA interne du portable avant upload.
+          foreach ($ligne in Get-Content 'windows-output/SHA256SUMS.txt') {
+            $champs = $ligne -split '  ', 2
+            if ($champs.Count -ne 2) { throw 'Format SHA256SUMS invalide' }
+            $chemin = Join-Path 'windows-output' $champs[1]
+            if ((Get-FileHash -LiteralPath $chemin -Algorithm SHA256).Hash.ToLowerInvariant() -ne $champs[0]) {
+              throw "Empreinte livrable incoherente : $chemin"
+            }
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "windows-output/Noethys-SL-$($env:HOTFIX_VERSION)-Hotfix-Windows-portable.zip").Path)
+          try {
+            $entree = $archive.GetEntry('BUILD-INFO.txt')
+            if ($null -eq $entree) { throw 'Provenance absente du portable' }
+            $lecteur = [IO.StreamReader]::new($entree.Open())
+            try { $info = $lecteur.ReadToEnd() } finally { $lecteur.Dispose() }
+            if (-not $info.Contains("Commit: $env:GITHUB_SHA") -or -not $info.Contains("Version publique: $env:HOTFIX_VERSION")) {
+              throw 'SHA ou version du portable incoherent'
+            }
+          }
+          finally { $archive.Dispose() }
+          Copy-Item 'dist/Noethys/BUILD-INFO.txt' 'windows-output/BUILD-INFO.txt'
+          [ordered]@{
+            version = $env:HOTFIX_VERSION
+            baseline_sha = $env:HOTFIX_BASELINE
+            channel = 'hotfix'
+            scope = 'reservations_p1_garde_conservatoire'
+            internal_version = '1.3.4.4'
+            source_sha = $env:GITHUB_SHA
+            branch = $env:GITHUB_REF_NAME
+            workflow_run = $env:GITHUB_RUN_ID
+            verdict = 'candidat_hotfix_pour_recette_isolee'
+            qualification_exhaustive = $false
+            production_authorized = $false
+            gates = @('scope_diff', 'regressions_ciblees', 'mysql57_fictif', 'concurrence_deux_processus', 'sauvegarde_restauration_standard', 'setup_installe_pdf', 'setup_installe_connecthys', 'portable_deux_demarrages', 'provenance_sha256')
+          } | ConvertTo-Json -Depth 4 | Set-Content 'windows-output/QUALIFICATION-Hotfix.json' -Encoding UTF8
+
+      - name: Conserver les artefacts du candidat Hotfix
+        uses: actions/upload-artifact@v7
+        with:
+          name: Noethys-SL-${{ env.HOTFIX_VERSION }}-Hotfix-Windows-candidat-${{ github.run_id }}
+          path: windows-output/*
+          if-no-files-found: error
+          retention-days: 30
