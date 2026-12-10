@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """#435 : priorités entre réservations successives, sans DB réelle."""
+import copy
+import itertools
 import unittest
 from Utils.UTILS_Portail_reservations import (planifier_priorites, planifier_sur_grille,
-                                               ArbitrageManuelRequis, decision_quantite)
+                                               ArbitrageManuelRequis, decision_quantite,
+                                               RemplacementManuelRequis,
+                                               verifier_remplacements_automatiques)
 
 UNITS = {1: {'role_portail': 'journee'}, 2: {'role_portail': 'matin'},
          3: {'role_portail': 'apres_midi'}, 4: {'role_portail': 'repas'}}
@@ -220,6 +224,82 @@ class DirectionCapaciteTests(unittest.TestCase):
     def test_sans_derogation_les_regles_automatiques_restant_actives(self):
         with self.assertRaises(ArbitrageManuelRequis):
             planifier_sur_grille(demands([1, 2, 3]), self.unites(), self.Grille(), 50)
+
+
+
+class RemplacementTests(unittest.TestCase):
+    def setUp(self):
+        self.unites = {i: {'nom': nom, 'unites_principales': [100+i], 'unites_secondaires': []}
+                       for i, nom in enumerate(('Journée', 'Matin', 'Après-Midi', 'Repas', 'Garderie'), 1)}
+
+    def demandes(self, ancienne=1, nouvelle=3):
+        return [dict(IDreservation=i+1, IDunite=unite, IDinscription=10,
+                     date='2026-12-16', etat=i)
+                for i, unite in enumerate((ancienne, nouvelle))]
+
+    def test_six_permutations(self):
+        for ancienne, nouvelle in itertools.permutations((1, 2, 3), 2):
+            with self.subTest(ancienne=ancienne, nouvelle=nouvelle):
+                demandes = self.demandes(ancienne, nouvelle)
+                avant = copy.deepcopy(demandes)
+                with self.assertRaises(RemplacementManuelRequis):
+                    verifier_remplacements_automatiques(demandes, self.unites)
+                self.assertEqual(demandes, avant)
+
+    def test_meme_unite(self):
+        with self.assertRaises(RemplacementManuelRequis):
+            verifier_remplacements_automatiques(self.demandes(2, 2), self.unites)
+
+    def test_recouvrement_physique(self):
+        self.unites[5]['unites_secondaires'] = [104]
+        with self.assertRaises(RemplacementManuelRequis):
+            verifier_remplacements_automatiques(self.demandes(4, 5), self.unites)
+
+    def test_role_explicite(self):
+        self.unites[4]['role_portail'] = 'apres_midi'
+        with self.assertRaises(RemplacementManuelRequis):
+            verifier_remplacements_automatiques(self.demandes(1, 4), self.unites)
+
+    def test_dates_distinctes(self):
+        demandes = self.demandes()
+        demandes[1]['date'] = '2026-12-23'
+        verifier_remplacements_automatiques(demandes, self.unites)
+
+    def test_inscriptions_distinctes(self):
+        demandes = self.demandes()
+        demandes[1]['IDinscription'] = 20
+        verifier_remplacements_automatiques(demandes, self.unites)
+
+    def test_ajout_seul(self):
+        verifier_remplacements_automatiques(self.demandes()[1:], self.unites)
+
+    def test_suppression_seule(self):
+        verifier_remplacements_automatiques(self.demandes()[:1], self.unites)
+
+    def test_repas_independant(self):
+        verifier_remplacements_automatiques(self.demandes(1, 4), self.unites)
+
+    def test_garderie_independante(self):
+        verifier_remplacements_automatiques(self.demandes(4, 5), self.unites)
+
+    def test_multijours_risque_present(self):
+        demandes = self.demandes()
+        demandes.append(dict(IDreservation=3, IDunite=2, IDinscription=10,
+                             date='2026-12-23', etat=1))
+        with self.assertRaises(RemplacementManuelRequis):
+            verifier_remplacements_automatiques(demandes, self.unites)
+
+    def test_blocage_precede_toute_lecture_de_grille_meme_avec_derogation(self):
+        class GrilleInterdite:
+            def __getattr__(self, nom):
+                raise AssertionError("Accès à la grille interdit : " + nom)
+
+        for forcer in (False, True):
+            with self.subTest(forcer=forcer):
+                with self.assertRaises(RemplacementManuelRequis):
+                    planifier_sur_grille(self.demandes(), self.unites,
+                                         GrilleInterdite(), 50,
+                                         forcer_capacite=forcer)
 
 
 if __name__ == "__main__":

@@ -103,6 +103,35 @@ class ArbitrageManuelRequis(ValueError):
     """Une écriture automatique risquerait une perte ou un doublon."""
 
 
+class RemplacementManuelRequis(ArbitrageManuelRequis):
+    """Garde conservatoire P1 avant modification de la grille."""
+
+
+def verifier_remplacements_automatiques(reservations, unites):
+    """Interdit les substitutions non qualifiées, sans lire ni écrire la grille.
+
+    La priorité Journée examine l'état antérieur aux annulations. En attendant
+    une sauvegarde transactionnelle des remplacements, aucun remplacement
+    d'accueil ni recouvrement d'unités physiques n'est appliqué automatiquement.
+    Les dates et inscriptions distinctes et les choix indépendants restent libres.
+    """
+    groupes = defaultdict(lambda: {0: [], 1: []})
+    for demande in reservations:
+        if demande['etat'] in (0, 1):
+            groupes[context(demande)][demande['etat']].append(unites[demande['IDunite']])
+    for (date, _), operations in groupes.items():
+        for ancienne in operations[0]:
+            for nouvelle in operations[1]:
+                physiques_ancienne = set(ancienne.get('unites_principales', ())) | set(ancienne.get('unites_secondaires', ()))
+                physiques_nouvelle = set(nouvelle.get('unites_principales', ())) | set(nouvelle.get('unites_secondaires', ()))
+                if ((role(ancienne) in PERIODS and role(nouvelle) in PERIODS) or
+                        physiques_ancienne & physiques_nouvelle):
+                    raise RemplacementManuelRequis(
+                        "Modification de réservation du %s : remplacement à traiter manuellement. "
+                        "Aucune modification de la grille n'a été appliquée. "
+                        "Modifiez directement les réservations dans le traitement Manuel, sans bouton Traiter." % date)
+
+
 def planifier_priorites(reservations, unites, etat_existant, place_disponible):
     """Retourne (réservations retenues, décisions) sans toucher aux sources.
 
@@ -265,6 +294,9 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
     ou ancien montant ne sont jamais inférés comme une place libre.
     Retour : (demandes conservées, décisions journalisables).
     """
+    # Incident P1 : avant toute lecture de la grille et avant les priorités.
+    # La dérogation à la capacité ne contourne jamais cette garde.
+    verifier_remplacements_automatiques(reservations, unites)
     from collections import defaultdict
     par_role = defaultdict(set)
     for unite in unites.values():

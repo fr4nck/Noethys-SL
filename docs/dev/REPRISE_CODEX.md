@@ -1,5 +1,18 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## P1 Connecthys — remplacement Journée / demi-journée (10/12/2026)
+
+**Incident de production, #435** : une action comprenant suppression de Journée et ajout Après-midi a été enregistrée comme traitée avec la seule suppression. Le prévol de `planifier_priorites` lit la Journée antérieure, écarte l'ajout (`journee_deja_presente`) et laisse passer la suppression. Aucune donnée familiale reproduite dans ce dépôt.
+
+**Mesure conservatoire wx, pas de réactivation automatique** : nouvelle garde dans `planifier_sur_grille` avant tout accès à la grille. Refuse un retrait/ajout de périodes sur la même date/inscription, ainsi que tout recouvrement physique retrait/ajout dans ce contexte, même avec dérogation de capacité. Message explicite, retour vide avant sauvegarde, demande en attente ; l'opérateur utilise le traitement Manuel et édite directement la grille sans bouton Traiter. Les opérations isolées et choix indépendants ne sont pas filtrés par cette garde.
+
+**Sources comparées** : main 8e60674f180676eecc6098014c5e90fda68978d0, wx 6f676cb29a60f19406f11a711370a7a837207ede, qt ea441d12f8931a176b46b68316fec1a458841571. La logique `planifier_priorites`/ `planifier_sur_grille` fautive est absente des sources main/qt à ces SHA ; ne pas recopier le dialogue wx divergent sans qualification. L'intégrité générale des écritures de grille reste à vérifier sur chaque branche.
+
+**Preuves et limites** : 11 tests isolés de la garde (dont six permutations) PASS sur données fictives ; ajout du test d'entrée de planificateur et de la suite de garde à `test_connecthys_priorites_435.py`, CI Windows/SQLite/MySQL à consulter. Aucun accès à la production, aucune migration, aucun build ou tag de publication demandé. Pas de preuve de sauvegarde atomique : `CTRL_Grille.Sauvegarde` possède plusieurs commits et appels SQL historiques à contrôler. La garde ne corrige pas les demandes anciennes ni ne rétablit la conversion automatique.
+
+**STOP-GATE / REPRISE=BLOCKED** : qualifier la garde sur wx et identifier le binaire installé avant toute diffusion ; reproduire sur copie fictive avec contrôle des réservations/prestations persistées, échecs SQL, réponse et envoi. Puis construire le véritable remplacement transactionnel (six permutations, unités partagées, capacités, annulation tardive, factures/pointage, repas, garderie, reprise et concurrence) et auditer les demandes historiques en lecture seule sur une copie récente. Aucun rejeu automatique.
+
+
 ## RC11.3 — lancement du candidat Windows (01/12/2026)
 
 Base wx `f380347a44600c4210f4877cf1a2a957911246a9` ; main `8e60674f180676eecc6098014c5e90fda68978d0` ; qt `ea441d12f8931a176b46b68316fec1a458841571`. Comparaison du contenu avec la RC11.2 qualifiée (`7b54a89829887cd090126100f5c686a7a643ae17`) : uniquement affichage 003/004, BUG-009, recette BUG-008 et documentation/CI. Aucune fusion globale ni modification supplémentaire du métier. Version publique 0.1.0 RC11.3 sur wx seulement ; historique et version interne 1.3.4.4 préservés. Nouveau workflow `.github/workflows/noethys-sl-rc113-windows.yml` reprend la qualification RC11.2 et ajoute une recette graphique Connecthys autonome ainsi que les modules d'affichage à contrôler dans l'exe ; les commits ordinaires ne doivent pas annuler le candidat. Artefacts uniquement après réussite des barrières, rétention 30 jours. Voir [notes du candidat](../releases/noethys-sl-0.1.0-rc.11.3.md). Pas de publication ni migration. REPRISE=BLOCKED tant que les résultats du nouveau SHA, artefacts vérifiés et validation opérateur sur copie isolée ne sont pas disponibles.

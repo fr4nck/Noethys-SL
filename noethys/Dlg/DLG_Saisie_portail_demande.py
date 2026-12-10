@@ -2366,6 +2366,15 @@ class Traitement():
             choix_redondants.extend(
                 contexte[0] for motif, contexte in decisions_priorites
                 if motif == 'journee_prioritaire')
+        except regles_reservations.RemplacementManuelRequis as error:
+            self.EcritLog(str(error), log_jumeau)
+            dlg = wx.MessageDialog(self.parent, str(error),
+                                   _(u"Modification de réservation"), wx.OK | wx.ICON_EXCLAMATION)
+            try:
+                dlg.ShowModal()
+            finally:
+                dlg.Destroy()
+            return ""
         except ValueError as error:
             self.EcritLog(str(error), log_jumeau)
             return ""
