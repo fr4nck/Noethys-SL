@@ -1,5 +1,11 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## P1 Connecthys — RC11.5 rétablissement automatique (10/12/2026)
+
+La direction refuse la mesure conservatoire RC11.4 qui imposait une intervention manuelle. Correction ciblée sur wx : le prévol calcule les priorités sur l'état projeté après retraits explicites admissibles, puis le gestionnaire applique les suppressions/ajouts et vérifie l'état de la grille avant sa sauvegarde historique. Les six permutations et le cas d'unités physiques communes ont des tests de planification et du vrai gestionnaire sur grille fictive. Les refus (protection, fermeture, capacité réelle insuffisante, erreur de saisie) ne doivent pas enregistrer un remplacement incomplet. Les autres règles métier sont maintenues.
+
+Base wx RC11.4 `654969343779e1bdae0d06723ffa86d73325daaf`. Version publique RC11.5, compatibilité 1.3.4.4 intacte, aucun changement de schéma ni du moteur SQL historique. Pas de garantie nouvelle d'atomicité SQL : qualification de la sauvegarde et cas de panne à distinguer du défaut de priorité corrigé ici. Le conteneur ne peut pas joindre GitHub par DNS ; résultats des tests exécutés et du paquet Windows à consulter dans les workflows du nouveau SHA. Aucun accès à la production, aucune publication. La RC11.4 est supersédée, ne pas l'utiliser comme correctif définitif. Voir [notes RC11.5](../releases/noethys-sl-0.1.0-rc.11.5.md).
+
 ## P1 Connecthys — candidat Windows RC11.4 (10/12/2026)
 
 Candidat distinct RC11.4 : identité publique et notes de versions mises à jour ; compatibilité interne 1.3.4.4 préservée. Profil de construction Windows dédié `noethys-sl-hotfix-reservations-p1.yml`, dérivé du Hotfix existant sans modifier ses contrôles historiques, avec liste fermée de fichiers et référence de comparaison `6f676cb29a60f19406f11a711370a7a837207ede`. Source de la garde : `cc8c46fdc997ba68f692ce7ef638e179baf93c8e`. Déclencheur explicite de candidat, sans publication automatique. Preuves du binaire, recette mixte installée et autorisation de production encore à obtenir ; REPRISE=BLOCKED. Voir [notes RC11.4](../releases/noethys-sl-0.1.0-rc.11.4.md).

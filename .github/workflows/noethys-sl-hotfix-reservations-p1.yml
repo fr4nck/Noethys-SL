@@ -1,4 +1,4 @@
-name: Noethys SL wx - Hotfix reservations P1 RC11.4 (Setup + portable)
+name: Noethys SL wx - Hotfix reservations P1 RC11.5 (Setup + portable)
 # Candidat de depannage ; jamais de publication ou de production automatique.
 on:
   push:
@@ -43,11 +43,14 @@ jobs:
             'noethys/Versions.txt',
             'noethys/Utils/UTILS_Portail_reservations.py',
             'noethys/Dlg/DLG_Saisie_portail_demande.py',
+            'noethys/Dlg/DLG_Portail_reservations.py',
+            'tests/test_noethys_sl_portail_repas.py',
             'tests/test_connecthys_priorites_435.py',
             'tests/test_vanilla_identite_noethys_sl.py',
             '.github/workflows/noethys-sl-hotfix-reservations-p1.yml',
             'docs/dev/REPRISE_CODEX.md',
-            'docs/releases/noethys-sl-0.1.0-rc.11.4.md'
+            'docs/releases/noethys-sl-0.1.0-rc.11.4.md',
+            'docs/releases/noethys-sl-0.1.0-rc.11.5.md'
           )
           $hors = @($paths | Where-Object { $_ -cnotin $allow })
           $paths | ForEach-Object { Write-Host "DELTA: $_" }
@@ -76,7 +79,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Syntaxe Python invalide' }
           $version = (python -c "import Identite; print(Identite.PRODUCT_VERSION)").Trim()
           if ($LASTEXITCODE -ne 0 -or $version -cnotmatch '^\d+\.\d+\.\d+-rc\.\d+(\.\d+)*$') { throw 'Version publique RC invalide' }
-          if ($version -cne '0.1.0-rc.11.4') { throw 'Version RC11.4 obligatoire pour ce candidat' }
+          if ($version -cne '0.1.0-rc.11.5') { throw 'Version RC11.5 obligatoire pour ce candidat' }
           "HOTFIX_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           python -c "from PIL import Image; im=Image.open('noethys/Static/Images/Interface/NoethysSL/Splashscreen_SL.png'); assert im.size==(599,239); im.verify()"
           if ($LASTEXITCODE -ne 0) { throw 'Splash invalide' }
@@ -230,7 +233,7 @@ jobs:
             'Interface: wxPython'
             "Version publique: $env:HOTFIX_VERSION"
             'Canal: Hotfix - candidat pour recette isolee'
-            'Profil: Connecthys P1 - protection des remplacements de reservation'
+            'Profil: Connecthys P1 - retablissement du remplacement automatique'
             'Version interne: 1.3.4.4 ; aucune migration'
             "Base de comparaison: $env:HOTFIX_BASELINE"
             "Commit: $env:GITHUB_SHA"
@@ -438,7 +441,7 @@ jobs:
             version = $env:HOTFIX_VERSION
             baseline_sha = $env:HOTFIX_BASELINE
             channel = 'hotfix'
-            scope = 'reservations_p1_garde_conservatoire'
+            scope = 'reservations_p1_remplacement_automatique'
             internal_version = '1.3.4.4'
             source_sha = $env:GITHUB_SHA
             branch = $env:GITHUB_REF_NAME

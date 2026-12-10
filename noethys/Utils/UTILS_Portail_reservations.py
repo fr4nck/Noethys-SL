@@ -103,33 +103,40 @@ class ArbitrageManuelRequis(ValueError):
     """Une écriture automatique risquerait une perte ou un doublon."""
 
 
-class RemplacementManuelRequis(ArbitrageManuelRequis):
-    """Garde conservatoire P1 avant modification de la grille."""
+def unites_physiques(unite):
+    return set(unite.get('unites_principales', ())) | set(unite.get('unites_secondaires', ()))
 
 
-def verifier_remplacements_automatiques(reservations, unites):
-    """Interdit les substitutions non qualifiées, sans lire ni écrire la grille.
-
-    La priorité Journée examine l'état antérieur aux annulations. En attendant
-    une sauvegarde transactionnelle des remplacements, aucun remplacement
-    d'accueil ni recouvrement d'unités physiques n'est appliqué automatiquement.
-    Les dates et inscriptions distinctes et les choix indépendants restent libres.
-    """
+def contextes_remplacements(reservations, unites):
+    """Les retraits et ajouts liés sont évalués sur le même accueil."""
     groupes = defaultdict(lambda: {0: [], 1: []})
     for demande in reservations:
         if demande['etat'] in (0, 1):
             groupes[context(demande)][demande['etat']].append(unites[demande['IDunite']])
-    for (date, _), operations in groupes.items():
-        for ancienne in operations[0]:
-            for nouvelle in operations[1]:
-                physiques_ancienne = set(ancienne.get('unites_principales', ())) | set(ancienne.get('unites_secondaires', ()))
-                physiques_nouvelle = set(nouvelle.get('unites_principales', ())) | set(nouvelle.get('unites_secondaires', ()))
-                if ((role(ancienne) in PERIODS and role(nouvelle) in PERIODS) or
-                        physiques_ancienne & physiques_nouvelle):
-                    raise RemplacementManuelRequis(
-                        "Modification de réservation du %s : remplacement à traiter manuellement. "
-                        "Aucune modification de la grille n'a été appliquée. "
-                        "Modifiez directement les réservations dans le traitement Manuel, sans bouton Traiter." % date)
+    return {cle for cle, operations in groupes.items()
+            if any((role(a) in PERIODS and role(b) in PERIODS)
+                   or unites_physiques(a) & unites_physiques(b)
+                   for a in operations[0] for b in operations[1])}
+
+
+def lire_etats_remplacement(grille, demande, IDunite):
+    """Lire les consommations attribuables, sans effacer une protection."""
+    case = grille.GetCase(IDunite, demande['date'])
+    if case is None:
+        raise ArbitrageManuelRequis("Unité de remplacement inexistante.")
+    records = [c for c in case.GetListeConso()
+               if c is not None and getattr(c, 'etat', None) is not None]
+    if getattr(case, 'etat', None) is not None and not records:
+        raise ArbitrageManuelRequis("Origine de la consommation de remplacement illisible.")
+    if records and (protected(case) or getattr(case, 'verrouillage', 0)
+                    or getattr(case, 'forfait', None) in (1, 2)):
+        raise ArbitrageManuelRequis("Consommation du remplacement protégée.")
+    if any(getattr(c, 'IDinscription', None) != demande['IDinscription']
+           or c.etat not in ('reservation', 'attente') for c in records):
+        raise ArbitrageManuelRequis("Consommation du remplacement dans un état ou une inscription incompatible.")
+    if len(records) > 1:
+        raise ArbitrageManuelRequis("Plusieurs consommations pour une unité de remplacement.")
+    return [c.etat for c in records]
 
 
 def planifier_priorites(reservations, unites, etat_existant, place_disponible):
@@ -294,10 +301,25 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
     ou ancien montant ne sont jamais inférés comme une place libre.
     Retour : (demandes conservées, décisions journalisables).
     """
-    # Incident P1 : avant toute lecture de la grille et avant les priorités.
-    # La dérogation à la capacité ne contourne jamais cette garde.
-    verifier_remplacements_automatiques(reservations, unites)
-    from collections import defaultdict
+    # Une suppression explicite admissible libère son unité pour le calcul
+    # de la nouvelle réservation, sans modifier la grille à ce stade.
+    remplacements = contextes_remplacements(reservations, unites)
+    annulees = defaultdict(set)
+    ajouts_periode = defaultdict(set)
+    for demande in reservations:
+        cle = context(demande)
+        unite = unites[demande['IDunite']]
+        if cle not in remplacements:
+            continue
+        if demande['etat'] == 0:
+            physiques = unites_physiques(unite)
+            if not physiques:
+                raise ArbitrageManuelRequis("Annulation sans unité physique.")
+            for IDunite in physiques:
+                lire_etats_remplacement(grille, demande, IDunite)
+            annulees[cle].update(physiques)
+        elif demande['etat'] == 1 and role(unite) in PERIODS:
+            ajouts_periode[cle].add(demande['IDunite'])
     par_role = defaultdict(set)
     for unite in unites.values():
         if unite.get('IDactivite') != IDactivite:
@@ -313,7 +335,7 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
         r for r in reservations
         if r['etat'] == 1 and role(unites[r['IDunite']]) in PERIODS
     ]
-    if demandes_periodes:
+    if any(context(r) not in remplacements for r in demandes_periodes):
         for x in PERIODS:
             for y in PERIODS:
                 if x < y and par_role[x] & par_role[y]:
@@ -324,6 +346,8 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
         etats = []
         ids = par_role[nom_role]
         for IDunite in sorted(ids):
+            if IDunite in annulees[context(demande)]:
+                continue  # L'annulation a déjà été contrôlée en lecture seule.
             case = grille.GetCase(IDunite, demande['date'])
             if case is None:
                 continue
@@ -356,6 +380,13 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
             if (grille.GetCase(IDunite, demande['date']) is None or
                     not grille.IsOuvert(IDunite=IDunite, date=demande['date'])):
                 return False
+            # Une place occupée par la réservation remplacée peut être
+            # libérée lors de sa suppression (y compris remplissage commun).
+            # Pour une cible unique, la capacité réelle sera vérifiée par
+            # le gestionnaire après les retraits, avant toute sauvegarde.
+            if (context(demande) in remplacements
+                    and len(ajouts_periode[context(demande)]) == 1):
+                continue
             place = grille.HasPlacesDisponibles(
                 IDunite=IDunite, date=demande['date'])
             if place is None:
@@ -369,6 +400,22 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
             reservations, unites, lire_etat, place_disponible)
     else:
         retenues, decisions = ([dict(r) for r in reservations], [])
+
+    # Une cible explicite unique ne peut pas être écartée au seul motif
+    # qu'une autre formule la couvrirait : vérifier sa présence physique.
+    ids_retenus = {r['IDreservation'] for r in retenues}
+    for demande in demandes_periodes:
+        cle = context(demande)
+        if (cle in remplacements and len(ajouts_periode[cle]) == 1
+                and demande['IDreservation'] not in ids_retenus):
+            physiques = unites_physiques(unites[demande['IDunite']])
+            deja = any(r['etat'] == 1 and context(r) == cle
+                       and r['IDunite'] == demande['IDunite'] for r in retenues)
+            if not deja and (not physiques or any(
+                    ID in annulees[cle] or
+                    lire_etats_remplacement(grille, demande, ID) != ['reservation']
+                    for ID in physiques)):
+                raise ArbitrageManuelRequis("La réservation de remplacement ne peut pas être écartée.")
 
     # Le sous-parcours Quantite ne doit jamais augmenter la même case
     # à chaque nouveau passage ni écraser une quantité légitime de 2.
@@ -397,9 +444,9 @@ def planifier_sur_grille(reservations, unites, grille, IDactivite, forcer_capaci
         deja_vues.add(signature)
         choix = []
         for IDunite in quantites:
-            decision = decision_quantite(
-                grille.GetCase(IDunite, demande['date']),
-                demande['IDinscription'], 'reservation')
+            decision = ('creer' if IDunite in annulees[context(demande)] else
+                        decision_quantite(grille.GetCase(IDunite, demande['date']),
+                                          demande['IDinscription'], 'reservation'))
             choix.append(decision)
         if all(x == 'existant' for x in choix):
             decisions.append(('quantite_deja_presente', signature[:2]))

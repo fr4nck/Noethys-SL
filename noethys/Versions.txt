@@ -1,3 +1,9 @@
+Version Noethys SL 0.1.0 RC11.5 (10/12/2026) :
+
+- Connecthys : rétablissement du remplacement automatique d'une journée par une demi-journée et inversement ; les priorités sont évaluées en tenant compte des annulations explicites de la même inscription et date.
+- Connecthys : vérification des retraits, des nouvelles réservations et de leur état final avant enregistrement ; conservation des règles de capacité et des protections existantes.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC11.4 (10/12/2026) :
 
 - Connecthys : protection P1 contre la perte de réservation lors d'une demande de remplacement Journée / demi-journée ; avertissement et traitement manuel requis avant toute modification automatique de la grille.

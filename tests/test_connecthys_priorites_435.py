@@ -5,8 +5,7 @@ import itertools
 import unittest
 from Utils.UTILS_Portail_reservations import (planifier_priorites, planifier_sur_grille,
                                                ArbitrageManuelRequis, decision_quantite,
-                                               RemplacementManuelRequis,
-                                               verifier_remplacements_automatiques)
+                                               contextes_remplacements)
 
 UNITS = {1: {'role_portail': 'journee'}, 2: {'role_portail': 'matin'},
          3: {'role_portail': 'apres_midi'}, 4: {'role_portail': 'repas'}}
@@ -229,7 +228,8 @@ class DirectionCapaciteTests(unittest.TestCase):
 
 class RemplacementTests(unittest.TestCase):
     def setUp(self):
-        self.unites = {i: {'nom': nom, 'unites_principales': [100+i], 'unites_secondaires': []}
+        self.unites = {i: {'nom': nom, 'IDactivite': 50,
+                           'unites_principales': [100+i], 'unites_secondaires': []}
                        for i, nom in enumerate(('Journée', 'Matin', 'Après-Midi', 'Repas', 'Garderie'), 1)}
 
     def demandes(self, ancienne=1, nouvelle=3):
@@ -237,69 +237,93 @@ class RemplacementTests(unittest.TestCase):
                      date='2026-12-16', etat=i)
                 for i, unite in enumerate((ancienne, nouvelle))]
 
+    def grille(self, etats, pleine=(), fermee=(), facture=None, inscription=10):
+        from types import SimpleNamespace as NS
+        def case(IDunite, date):
+            etat = etats.get(IDunite)
+            return NS(etat=etat, IDfacture=facture if etat else None,
+                      GetListeConso=lambda: [NS(etat=etat, IDinscription=inscription)] if etat else [])
+        return NS(GetCase=case,
+                  IsOuvert=lambda IDunite, date: IDunite not in fermee,
+                  HasPlacesDisponibles=lambda IDunite, date: IDunite not in pleine)
+
     def test_six_permutations(self):
         for ancienne, nouvelle in itertools.permutations((1, 2, 3), 2):
             with self.subTest(ancienne=ancienne, nouvelle=nouvelle):
                 demandes = self.demandes(ancienne, nouvelle)
                 avant = copy.deepcopy(demandes)
-                with self.assertRaises(RemplacementManuelRequis):
-                    verifier_remplacements_automatiques(demandes, self.unites)
+                etats = {100+ancienne: 'reservation'}
+                resultat, _ = planifier_sur_grille(demandes, self.unites,
+                                                  self.grille(etats), 50)
+                self.assertEqual(resultat, demandes)
                 self.assertEqual(demandes, avant)
+                self.assertEqual(etats, {100+ancienne: 'reservation'})
 
-    def test_meme_unite(self):
-        with self.assertRaises(RemplacementManuelRequis):
-            verifier_remplacements_automatiques(self.demandes(2, 2), self.unites)
+    def test_meme_unite_recree_apres_retrait(self):
+        demandes = self.demandes(2, 2)
+        resultat, _ = planifier_sur_grille(demandes, self.unites,
+                                          self.grille({102: 'reservation'}), 50)
+        self.assertEqual(resultat, demandes)
 
-    def test_recouvrement_physique(self):
-        self.unites[5]['unites_secondaires'] = [104]
-        with self.assertRaises(RemplacementManuelRequis):
-            verifier_remplacements_automatiques(self.demandes(4, 5), self.unites)
+    def test_unites_physiques_partagees_dans_les_deux_sens(self):
+        self.unites[1]['unites_principales'] = [102, 103]
+        for ancienne, nouvelle in ((1, 3), (3, 1), (1, 2), (2, 1)):
+            with self.subTest(ancienne=ancienne, nouvelle=nouvelle):
+                demandes = self.demandes(ancienne, nouvelle)
+                etats = {ID: 'reservation' for ID in self.unites[ancienne]['unites_principales']}
+                resultat, _ = planifier_sur_grille(demandes, self.unites, self.grille(etats), 50)
+                self.assertEqual(resultat, demandes)
 
     def test_role_explicite(self):
         self.unites[4]['role_portail'] = 'apres_midi'
-        with self.assertRaises(RemplacementManuelRequis):
-            verifier_remplacements_automatiques(self.demandes(1, 4), self.unites)
+        demandes = self.demandes(1, 4)
+        resultat, _ = planifier_sur_grille(demandes, self.unites, self.grille({101: 'reservation'}), 50)
+        self.assertEqual(resultat, demandes)
 
     def test_dates_distinctes(self):
         demandes = self.demandes()
         demandes[1]['date'] = '2026-12-23'
-        verifier_remplacements_automatiques(demandes, self.unites)
+        self.assertFalse(contextes_remplacements(demandes, self.unites))
 
     def test_inscriptions_distinctes(self):
         demandes = self.demandes()
         demandes[1]['IDinscription'] = 20
-        verifier_remplacements_automatiques(demandes, self.unites)
+        self.assertFalse(contextes_remplacements(demandes, self.unites))
 
-    def test_ajout_seul(self):
-        verifier_remplacements_automatiques(self.demandes()[1:], self.unites)
+    def test_ajout_ou_suppression_seuls(self):
+        for demandes in (self.demandes()[:1], self.demandes()[1:]):
+            self.assertFalse(contextes_remplacements(demandes, self.unites))
 
-    def test_suppression_seule(self):
-        verifier_remplacements_automatiques(self.demandes()[:1], self.unites)
+    def test_repas_et_garderie_independants(self):
+        for ancienne, nouvelle in ((1, 4), (4, 5)):
+            self.assertFalse(contextes_remplacements(self.demandes(ancienne, nouvelle), self.unites))
 
-    def test_repas_independant(self):
-        verifier_remplacements_automatiques(self.demandes(1, 4), self.unites)
+    def test_facture_pointage_et_inscription_etrangere_restent_proteges(self):
+        for grille in (self.grille({101: 'reservation'}, facture=5),
+                       self.grille({101: 'present'}),
+                       self.grille({101: 'reservation'}, inscription=99)):
+            with self.subTest(grille=grille):
+                with self.assertRaises(ArbitrageManuelRequis):
+                    planifier_sur_grille(self.demandes(), self.unites, grille, 50)
 
-    def test_garderie_independante(self):
-        verifier_remplacements_automatiques(self.demandes(4, 5), self.unites)
+    def test_cible_unique_capacite_reverifiee_apres_retrait(self):
+        demandes = self.demandes(3, 1)
+        resultat, _ = planifier_sur_grille(demandes, self.unites,
+                                          self.grille({103: 'reservation'}, pleine=(101,)), 50)
+        self.assertEqual(resultat, demandes)
 
-    def test_multijours_risque_present(self):
+    def test_cible_explicite_ne_disparait_pas_derriere_journee_restante(self):
+        demandes = self.demandes(2, 3)
+        with self.assertRaises(ArbitrageManuelRequis):
+            planifier_sur_grille(demandes, self.unites,
+                                 self.grille({101: 'reservation', 102: 'reservation'}), 50)
+
+    def test_reprise_apres_remplacement_deja_effectue(self):
         demandes = self.demandes()
-        demandes.append(dict(IDreservation=3, IDunite=2, IDinscription=10,
-                             date='2026-12-23', etat=1))
-        with self.assertRaises(RemplacementManuelRequis):
-            verifier_remplacements_automatiques(demandes, self.unites)
-
-    def test_blocage_precede_toute_lecture_de_grille_meme_avec_derogation(self):
-        class GrilleInterdite:
-            def __getattr__(self, nom):
-                raise AssertionError("Accès à la grille interdit : " + nom)
-
-        for forcer in (False, True):
-            with self.subTest(forcer=forcer):
-                with self.assertRaises(RemplacementManuelRequis):
-                    planifier_sur_grille(self.demandes(), self.unites,
-                                         GrilleInterdite(), 50,
-                                         forcer_capacite=forcer)
+        resultat, decisions = planifier_sur_grille(demandes, self.unites,
+                                                  self.grille({103: 'reservation'}), 50)
+        self.assertEqual(resultat, demandes[:1])
+        self.assertIn('deja_enregistre', [motif for motif, _ in decisions])
 
 
 if __name__ == "__main__":

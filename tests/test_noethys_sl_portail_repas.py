@@ -86,6 +86,91 @@ class ReservationsTests(unittest.TestCase):
         with patch.object(ui.GestionDB,'DB',DB):
             return handler.Appliquer_reservations(grid)
 
+    def test_remplacement_automatique_six_permutations_reelles(self):
+        import itertools
+        for ancienne, nouvelle in itertools.permutations((1, 3, 4), 2):
+            with self.subTest(ancienne=ancienne, nouvelle=nouvelle):
+                self.requests = []
+                # L'ordre de réception ne doit pas masquer l'ajout.
+                self.request(nouvelle)
+                self.request(ancienne, state=0)
+                grille = Grid()
+                a = self.units[ancienne]['unites_principales'][0]
+                b = self.units[nouvelle]['unites_principales'][0]
+                grille.cases[(a, DAY)] = Case('reservation')
+                reponse = self.apply(grille)
+                self.assertIn('1 suppression effectuée', reponse)
+                self.assertIn('1 réservation validée', reponse)
+                self.assertIsNone(grille.GetCase(a, DAY).etat)
+                self.assertEqual(grille.GetCase(b, DAY).etat, 'reservation')
+                self.assertEqual(grille.calls[0], ('suppression', a, DAY))
+                self.assertEqual(len(grille.calls), 2)
+
+    def test_remplacement_avec_unites_partagees(self):
+        self.units[4]['unites_principales'] = [101, 103]
+        self.request(4, state=0)
+        self.request(3)
+        grille = Grid()
+        for ID in (101, 103):
+            grille.cases[(ID, DAY)] = Case('reservation')
+        self.assertIn('1 réservation validée', self.apply(grille))
+        self.assertIsNone(grille.GetCase(101, DAY).etat)
+        self.assertEqual(grille.GetCase(103, DAY).etat, 'reservation')
+
+    def test_remplacement_ferme_et_facture_ne_modifient_rien(self):
+        self.request(4, state=0)
+        self.request(3)
+        grille = Grid()
+        grille.cases[(104, DAY)] = Case('reservation')
+        grille.IsOuvert = lambda IDunite, date: IDunite != 103
+        self.assertEqual(self.apply(grille), '')
+        self.assertEqual(grille.calls, [])
+        self.assertEqual(grille.GetCase(104, DAY).etat, 'reservation')
+        grille = Grid()
+        grille.cases[(104, DAY)] = Case('reservation', invoice=55)
+        self.assertEqual(self.apply(grille), '')
+        self.assertEqual(grille.calls, [])
+
+    def test_remplacement_refus_suppression_ne_valide_pas(self):
+        self.request(4, state=0)
+        self.request(3)
+        grille = Grid()
+        grille.cases[(104, DAY)] = Case('reservation')
+        grille.SupprimeConso = lambda **kw: 'Refus fictif'
+        self.assertEqual(self.apply(grille), '')
+        self.assertEqual(grille.GetCase(104, DAY).etat, 'reservation')
+        self.assertEqual(grille.calls, [])
+
+    def test_remplacement_refus_ajout_ou_capacite_ne_valide_pas(self):
+        self.request(4, state=0)
+        self.request(3)
+        for pleine in (False, True):
+            with self.subTest(pleine=pleine):
+                grille = Grid([103] if pleine else [])
+                grille.cases[(104, DAY)] = Case('reservation')
+                if not pleine:
+                    grille.SaisieConso = lambda **kw: 'Refus fictif'
+                self.assertEqual(self.apply(grille), '')
+                self.assertIsNone(grille.GetCase(103, DAY).etat)
+
+    def test_remplacement_capacite_liberee_par_suppression(self):
+        self.request(4, state=0)
+        self.request(3)
+        grille = Grid()
+        grille.cases[(104, DAY)] = Case('reservation')
+        grille.HasPlacesDisponibles = lambda IDunite, date: grille.GetCase(104, DAY).etat is None
+        self.assertIn('1 réservation validée', self.apply(grille))
+        self.assertEqual(grille.GetCase(103, DAY).etat, 'reservation')
+
+    def test_remplacement_reprise_sans_doublon(self):
+        self.request(4, state=0)
+        self.request(3)
+        grille = Grid()
+        grille.cases[(103, DAY)] = Case('reservation')
+        self.assertTrue(self.apply(grille))
+        self.assertEqual(grille.calls, [])
+        self.assertEqual(grille.GetCase(103, DAY).etat, 'reservation')
+
     def test_either_half_day_waits_meal_even_when_meal_arrived_first(self):
         for full in (101,103):
             with self.subTest(full=full):

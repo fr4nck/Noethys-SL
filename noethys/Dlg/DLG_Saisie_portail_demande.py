@@ -2115,6 +2115,9 @@ class Traitement():
             if reponse in (None, ""):
                 # Erreur de calcul : modifications possiblement partielles en
                 # memoire. Ne jamais sauvegarder cette grille incomplete.
+                if getattr(self, "_remplacement_en_echec", False):
+                    self.Init_grille(ctrl_grille=ctrl_grille)
+                    self._remplacement_en_echec = False
                 self.EcritLog(_(u"Traitement automatique incomplet : aucune "
                                  u"modification enregistrée. Le traitement "
                                  u"manuel reste disponible."))
@@ -2355,6 +2358,28 @@ class Traitement():
             listeReservations.append({"IDreservation" : IDreservation, "date" : date, "IDinscription" : IDinscription, "IDunite" : IDunite, "etat" : etat, "nom_unite_reservation" : nom_unite_reservation})
 
         demandes_initiales = listeReservations
+        self._remplacement_en_echec = False
+        remplacements = regles_reservations.contextes_remplacements(
+            demandes_initiales, unites_reservations)
+        annulees_remplacement = {}
+        def annulation_tardive(date):
+            regle = self.parent.dictActivites[IDactivite]["portail_reservations_absenti"]
+            if regle is None:
+                return False
+            nbre_jours, heure = regle.split("#")
+            limite = datetime.datetime(year=date.year, month=date.month, day=date.day,
+                                       hour=int(heure[:2]), minute=int(heure[3:])) - datetime.timedelta(days=int(nbre_jours))
+            return self.track.horodatage > limite
+
+        for demande in demandes_initiales:
+            cle = regles_reservations.context(demande)
+            if demande['etat'] == 0 and cle in remplacements:
+                if annulation_tardive(demande['date']):
+                    self.EcritLog(_(u"Modification hors délai : réservation initiale conservée."), log_jumeau)
+                    return ""
+                annulees_remplacement.setdefault(cle, set()).update(
+                    regles_reservations.unites_physiques(unites_reservations[demande['IDunite']]))
+
         try:
             # Prévol strictement en lecture : aucune modification de grille
             # avant la détection des doublons et conflits entre actions.
@@ -2366,18 +2391,20 @@ class Traitement():
             choix_redondants.extend(
                 contexte[0] for motif, contexte in decisions_priorites
                 if motif == 'journee_prioritaire')
-        except regles_reservations.RemplacementManuelRequis as error:
-            self.EcritLog(str(error), log_jumeau)
-            dlg = wx.MessageDialog(self.parent, str(error),
-                                   _(u"Modification de réservation"), wx.OK | wx.ICON_EXCLAMATION)
-            try:
-                dlg.ShowModal()
-            finally:
-                dlg.Destroy()
-            return ""
         except ValueError as error:
             self.EcritLog(str(error), log_jumeau)
             return ""
+
+        # Contrôler l'ouverture des nouvelles unités avant de toucher à
+        # l'ancienne réservation. La capacité est revérifiée après retrait.
+        for demande in listeReservations:
+            if demande['etat'] == 1 and regles_reservations.context(demande) in remplacements:
+                physiques = regles_reservations.unites_physiques(unites_reservations[demande['IDunite']])
+                if not physiques or any(ctrl_grille.GetCase(ID, demande['date']) is None
+                                         or not ctrl_grille.IsOuvert(IDunite=ID, date=demande['date'])
+                                         for ID in physiques):
+                    self.EcritLog(_(u"Modification impossible : unité de réservation fermée ou inexistante."), log_jumeau)
+                    return ""
 
         # La priorité Journée normalise les nouveaux choix, sans convertir
         # silencieusement des consommations déjà enregistrées sur les demi-journées.
@@ -2395,6 +2422,8 @@ class Traitement():
                 continue
             unite = self.parent.dictUnites[demande['IDunite']]
             for IDunite in unite['unites_principales'] + unite['unites_secondaires']:
+                if IDunite in annulees_remplacement.get(regles_reservations.context(demande), ()):
+                    continue
                 case = ctrl_grille.GetCase(IDunite, demande['date'])
                 if case is not None and any(c.etat is not None for c in case.GetListeConso()):
                     self.EcritLog(_(u"Une demi-journée est déjà enregistrée : la conversion vers Journée nécessite un traitement manuel."), log_jumeau)
@@ -2445,6 +2474,7 @@ class Traitement():
             dict_unite_resa = self.parent.dictUnites[IDunite_resa]
             liste_unites_conso = dict_unite_resa["unites_principales"] + dict_unite_resa["unites_secondaires"]
             nom_unite_reservation = reservation["nom_unite_reservation"]
+            remplacement = regles_reservations.context(reservation) in remplacements
 
             # Suppression de la réservation
             if reservation["etat"] == 0 :
@@ -2464,10 +2494,20 @@ class Traitement():
                         if self.track.horodatage > dt_limite :
                             absenti = True
 
+                    if remplacement:
+                        # Reprise idempotente : une unité déjà retirée n'est
+                        # pas une seconde annulation. Contrôle de provenance.
+                        if not regles_reservations.lire_etats_remplacement(ctrl_grille, reservation, IDunite):
+                            continue
+                        self._remplacement_en_echec = True
                     if absenti == True :
-                        ctrl_grille.ModifieEtat(IDunite=IDunite, etat="absenti", date=date)
+                        resultat = ctrl_grille.ModifieEtat(IDunite=IDunite, etat="absenti", date=date)
                     else :
-                        ctrl_grille.SupprimeConso(IDunite=IDunite, date=date)
+                        resultat = ctrl_grille.SupprimeConso(IDunite=IDunite, date=date)
+                    if remplacement and (resultat is not True or
+                            regles_reservations.lire_etats_remplacement(ctrl_grille, reservation, IDunite)):
+                        self.EcritLog(_(u"Modification incomplète : suppression refusée ; aucune sauvegarde."), log_jumeau)
+                        return ""
 
                 liste_resultats.append(("suppression", date, nom_unite_reservation))
                 dict_reponses["suppression"] += 1
@@ -2506,6 +2546,12 @@ class Traitement():
                     hasPlaces = False
                     self.EcritLog(_(u"Repas en attente : toutes les périodes d'accueil demandées ne sont pas confirmées."), log_jumeau)
 
+                # Une nouvelle demande peut attendre, mais un remplacement
+                # impossible ne doit pas faire perdre la réservation initiale.
+                if remplacement and not hasPlaces:
+                    self.EcritLog(_(u"Modification impossible : capacité insuffisante ; aucune sauvegarde."), log_jumeau)
+                    return ""
+
                 # Si plus de places, met les unités de conso en mode "attente"
                 if hasPlaces == True :
                     mode = "reservation"
@@ -2518,7 +2564,13 @@ class Traitement():
                 options_capacite = {"forcer_capacite": True} if forcer_capacite else {}
 
                 # Saisie les conso
+                if remplacement:
+                    self._remplacement_en_echec = True
                 for IDunite in liste_unites_conso :
+                    if remplacement and (ctrl_grille.GetCase(IDunite, date) is None
+                            or not ctrl_grille.IsOuvert(IDunite=IDunite, date=date)):
+                        self.EcritLog(_(u"Modification incomplète : unité fermée ou inexistante."), log_jumeau)
+                        return ""
                     if ctrl_grille.IsOuvert(IDunite=IDunite, date=date) :
 
                         if IDunite in ctrl_grille.grille.dictUnites:
@@ -2558,6 +2610,10 @@ class Traitement():
                             texte = _(u"Saisie de l'unité ID%d du %s en mode %s") % (IDunite, UTILS_Dates.DateDDEnFr(date), mode_label)
                             resultat = _(u"L'unité ID%d est inconnue. Vérifiez le paramétrage des unités de réservation." % IDunite)
 
+                        if remplacement and (resultat is not True or
+                                regles_reservations.lire_etats_remplacement(ctrl_grille, reservation, IDunite) != ['reservation']):
+                            self.EcritLog(_(u"Modification incomplète : ajout non confirmé ; aucune sauvegarde."), log_jumeau)
+                            return ""
                         if resultat != True :
                             if reservation['role_portail'] in regles_reservations.PERIODS:
                                 accueils_en_attente.add(regles_reservations.context(reservation))
@@ -2572,6 +2628,24 @@ class Traitement():
                     if reservation['role_portail'] in regles_reservations.PERIODS:
                         accueils_en_attente.add(regles_reservations.context(reservation))
 
+
+        # Vérifier la cible finale après les autogénérations de la grille.
+        cibles = {}
+        for demande in listeReservations:
+            cle = regles_reservations.context(demande)
+            if demande['etat'] == 1 and cle in remplacements:
+                for ID in regles_reservations.unites_physiques(unites_reservations[demande['IDunite']]):
+                    cibles.setdefault(cle, set()).add(ID)
+                    if regles_reservations.lire_etats_remplacement(ctrl_grille, demande, ID) != ['reservation']:
+                        self.EcritLog(_(u"Modification incomplète : réservation finale absente."), log_jumeau)
+                        return ""
+        for demande in demandes_initiales:
+            cle = regles_reservations.context(demande)
+            if demande['etat'] == 0 and cle in remplacements:
+                for ID in regles_reservations.unites_physiques(unites_reservations[demande['IDunite']]) - cibles.get(cle, set()):
+                    if regles_reservations.lire_etats_remplacement(ctrl_grille, demande, ID):
+                        self.EcritLog(_(u"Modification incomplète : ancienne réservation encore présente."), log_jumeau)
+                        return ""
 
         # Création de la réponse
         if len(liste_erreurs) > 0 :
@@ -2628,6 +2702,7 @@ class Traitement():
                 if motif == 'demi_journee_complete':
                     reponse += _(u" Une demi-journée est complète le %s et n'a pas été ajoutée.") % UTILS_Dates.DateDDEnFr(contexte[0])
             self.EcritLog(_(u"Réponse : %s") % reponse, log_jumeau)
+            self._remplacement_en_echec = False
             return reponse
 
     def Verifier_ventilation(self):

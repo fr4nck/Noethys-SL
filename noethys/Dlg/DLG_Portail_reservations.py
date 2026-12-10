@@ -237,9 +237,17 @@ class Dialog(wx.Dialog):
     def OnBoutonTraiter(self, event):
         if getattr(self.track, "etat", None) in ("validation", "valide"):
             return  # La correction est manuelle, jamais un rejeu Connecthys.
-        self.reponse = self.parent.Appliquer_reservations(
-            ctrl_grille=self.ctrl_grille, log_jumeau=self.ctrl_log,
-            forcer_capacite=True)
+        self.reponse = ""
+        try:
+            self.reponse = self.parent.Appliquer_reservations(
+                ctrl_grille=self.ctrl_grille, log_jumeau=self.ctrl_log,
+                forcer_capacite=True)
+        finally:
+            if not self.reponse and getattr(self.parent, "_remplacement_en_echec", False):
+                # Ne pas laisser un clic OK sauvegarder un remplacement
+                # partiellement calculé. Recharge l'état durable.
+                self.parent.Init_grille(ctrl_grille=self.ctrl_grille)
+                self.parent._remplacement_en_echec = False
 
     def OnBoutonReinit(self, event):
         self.parent.Init_grille(ctrl_grille=self.ctrl_grille)
