@@ -30,7 +30,10 @@ class TestPiecesJointesAccumulation(unittest.TestCase):
         """Créer une instance réelle du contrôle ListView pour chaque test."""
         # Créer un fake wx.Frame minimal pour le parent
         import wx
-        self.app = wx.App(False)
+        # Une seule application wx par processus : en recreer une a chaque test
+        # laissait des wx.App orphelines detruites pendant la finalisation de
+        # Python (violation d acces en fin de suite complete).
+        self.app = wx.GetApp() or wx.App(False)
         self.parent = wx.Frame(None)
 
         # Créer le contrôle réel de production
