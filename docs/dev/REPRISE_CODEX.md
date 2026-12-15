@@ -13,7 +13,16 @@
 
 **Environnement du poste** : `psutil` et `xlrd` installés dans le Python 3.10 ; `qualifier.ps1` complété.
 
-Les SHA poussés, les runs CI et les empreintes du candidat sont relevés dans le [bilan final](BILAN_FINAL_RC_2026-12-15.md) § 1 bis.
+**Résultat.** `wx` a été poussé en fast-forward : `4eaaf4c8..5bf1a8a0..1d3d78b3`, puis un commit de test et un commit de documentation. Le candidat **`1d3d78b3989284334c03b4d6d7d7f5d7d4781ab0`** a été construit par le run [49589478313](https://github.com/fr4nck/Noethys-SL/actions/runs/49589478313), qui a réussi, tout comme la qualification Connecthys 49589477974 et la CI rapide 49589478765.
+- Setup SHA256 : `a4b4d7d94fe5b899c26c7f32e312c049f9fa0ff3af02d2579075e9f92a4cdab5`.
+- Portable SHA256 : `114b981c82fc8f0e0f4dc1250142229846466b885675ded89963e8aa0a086908`.
+- Artefact 16906341288, copie vérifiée dans `F:\Dev\Noethys-SL-qualif-bdd\candidat-rc12-1d3d78b3\`.
+
+Aucune release ni tag n'a été créé.
+
+**Matrice.** Pour `wx` : adhésions L0–L7, MAIL-MULTI-01 et compatibilité RC11.5 sont **VALIDÉ** au SHA `1d3d78b3` (CI). Pour `main` et `qt` : **EN ATTENTE** ou **NON APPLICABLE**, comme décrit dans le bilan § 11.
+
+**Prochaine étape** : recette Windows métier par un opérateur, puis validation finale. Aucune publication ni déploiement avant. Détail dans le [bilan final](BILAN_FINAL_RC_2026-12-15.md) § 1 bis et § 12.
 
 ## Adhésions L0–L7 et Connecthys MAIL-MULTI-01 — commits locaux, qualification finale (15/12/2026)
 

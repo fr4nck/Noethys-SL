@@ -2,13 +2,15 @@
 
 ## Verdict
 
-**NO-GO pour la publication en l'état. GO pour construire le candidat Windows et exécuter la recette Windows.**
+**Mise à jour du 15/12/2026, soir.** Le candidat Windows `0.1.0-rc.12`, construit depuis le SHA `1d3d78b3989284334c03b4d6d7d7f5d7d4781ab0`, est **techniquement qualifié** : CI verte, Setup et portable construits, installés et vérifiés par le workflow (§ 1 bis).
 
-Le code est qualifié : suites SQLite, MySQL 5.7.44 et MariaDB 11.8.6 sans régression, et rejeux sur les volumes réels de Pêle-Mêle. Deux conditions obligatoires d'AGENTS.md manquent encore avant publication :
-1. **validation du runtime Windows réel** (recette [RECETTE_WINDOWS_RC_2026-12-15.md](RECETTE_WINDOWS_RC_2026-12-15.md), non exécutée) ;
-2. **CI et packaging sur le SHA candidat**, qui supposent un push, non autorisé à ce stade.
+**Publication : NO-GO tant que deux étapes manquent.**
+- La **recette Windows métier** ([RECETTE_WINDOWS_RC_2026-12-15.md](RECETTE_WINDOWS_RC_2026-12-15.md)) doit être exécutée par un opérateur sur poste isolé (exigence d'AGENTS.md).
+- La **validation finale** de la direction doit être donnée.
 
-Le verdict passe à **GO** quand ces deux conditions sont remplies sans anomalie bloquante, avec la section de version ajoutée à `noethys/Versions.txt` (§ 9).
+La CI et le packaging sur le SHA, la section `Versions.txt` et la compatibilité RC11.5 sont **acquis**.
+
+*Verdict initial (avant push) : NO-GO publication, GO candidat et recette.*
 
 **Échéance : le premier lot de facturation de janvier 2027** (§ 7). Sans cette RC, la RC11.5 installée proposera 101 adhésions glissantes cochées.
 
@@ -24,6 +26,52 @@ La direction a donné son GO pour poursuivre la qualification et construire le c
 | `Versions.txt`, `REPRISE_CODEX.md` | Section « Version Noethys SL 0.1.0 RC12 (15/12/2026) » en tête, une ligne par nouveauté, historique 1.3.4.4 intact. Nouvelle entrée de reprise. | `test_noethys_sl_changelog`, `test_vanilla_identite_noethys_sl` |
 | Limite « restrictions de communication » | Documentée dans la note de version, avec un scénario de recette C3 bis | `docs/releases/noethys-sl-0.1.0-rc.12.md` |
 | Push `wx`, CI, installateur | Workflow dédié `noethys-sl-rc12-windows.yml`, sans job de publication, permission `contents: read` | § 1 bis |
+
+## 1 bis. Push `wx`, CI et candidat RC12 (15/12/2026)
+
+**Push.** Fast-forward non forcé de `wx`, en deux temps : `4eaaf4c8..5bf1a8a0`, puis `5bf1a8a0..1d3d78b3`. La valeur d'`origin/wx` attendue a été vérifiée avant chaque push. `main` (`8e60674f`) et `qt` (`ea441d12`) n'ont pas bougé. Aucune branche n'a été créée.
+
+| SHA | Commit |
+|---|---|
+| `d79546ec08c981c4e012a1d33ab9c0ee5215d322` | adhésions L0–L7 |
+| `c3e8184da4dd16ed7e76b1de3ebba462d217a4a4` | MAIL-MULTI-01 |
+| `4e5dfe51e384529522d6c5a4ddeffd517e7506ac` | correctif technique : compatibilité RC11.5 de l'historique, test Mailjet MySQL |
+| `b09bdec67b4889342aad2de21806a0ef98c64c87` | documentation |
+| `5bf1a8a0d172517ec739a477075484443d27fce6` | `build(wx)` : version RC12, `Versions.txt`, workflow `[candidate rc12]` |
+| `1d3d78b3989284334c03b4d6d7d7f5d7d4781ab0` | test : recette graphique Connecthys alignée sur L4 `[candidate rc12]` |
+
+**Premier passage (`5bf1a8a0`)**
+- Réussis : CI rapide 49585351984, UI-432K 49585351881, UI-432K MySQL 49585351913, FACT-COT MySQL 49585351927, repas 49585352214.
+- Échoués : qualification Connecthys 49585351944 et candidat 49585352262.
+- Cause commune : `test_connecthys_gui_recette_wx`, exécuté seulement sur le runner. Il attendait `LireSituation(IDfamille, IDindividu)` alors que L4 transmet aussi `IDaction` pour contrôler l'adhésion aux dates demandées. C'était une attente de test périmée : le produit était conforme. L'assertion a été corrigée, aucune n'a été retirée, et la vérification locale en mode runner donne 27 tests OK.
+
+**Second passage (`1d3d78b3`), tout réussi**
+
+| Run | Résultat |
+|---|---|
+| [Candidat RC12 Windows 49589478313](https://github.com/fr4nck/Noethys-SL/actions/runs/49589478313) | **succès** : toutes les étapes réussies (tests ciblés RC12, MySQL 5.7.44 jetable avec clients livrés, BLOB 437, build PyInstaller, démarrage, Setup installé avec PDF isolé et clics Connecthys sous pare-feu, portable avec deux démarrages, provenance) |
+| Qualification Connecthys isolée 49589477974 | succès |
+| CI rapide 49589478765 | succès |
+
+**Artefact.** `Noethys-SL-0.1.0-rc.12-Windows-candidat` (id 16906341288, expire le 14/01/2027), téléchargé et vérifié dans `F:\Dev\Noethys-SL-qualif-bdd\candidat-rc12-1d3d78b3\` :
+
+| Fichier | SHA256 |
+|---|---|
+| `Noethys-SL-0.1.0-rc.12-Setup.exe` | `a4b4d7d94fe5b899c26c7f32e312c049f9fa0ff3af02d2579075e9f92a4cdab5` |
+| `Noethys-SL-0.1.0-rc.12-Windows-portable.zip` | `114b981c82fc8f0e0f4dc1250142229846466b885675ded89963e8aa0a086908` |
+
+- Le contrôle local `SHA256SUMS` est conforme.
+- `BUILD-INFO.txt` indique le commit `1d3d78b3`, la branche `wx`, le run 49589478313 et la version interne 1.3.4.4.
+- `QUALIFICATION-RC12.json` porte `production_authorized: false`.
+- **Aucune release ni tag** n'a été créé : la dernière préversion reste `noethys-sl-0.1.0-rc.11.5`.
+
+**Démarrage réel sur le poste de qualification.** Le portable a été extrait dans `F:\Dev\Noethys-SL-qualif-bdd\recette-rc12\portable\`, avec un profil `Portable/` neuf et une base fictive « Recette ».
+- `Noethys.exe` atteint `ETAPE oninit_fin` ; le titre de la fenêtre est « Noethys SL 0.1.0 RC12 ».
+- L'automate de clics de la CI refuse, par sécurité, de s'exécuter hors d'un runner GitHub éphémère. Cette garde a été respectée : les clics ont été qualifiés par la CI sur le Setup installé.
+
+**Suite complète SQLite sur le code poussé** (`suite-complete-sqlite-RC12.log`) : **3 563 tests, OK**, 190 ignorés, **0 échec, 0 erreur**. Les 4 erreurs d'environnement précédentes ont disparu. Le code de sortie reste 139 ; voir § 5.
+
+**Après le candidat.** Un dernier commit technique (correctif de test, § 5) et un commit de documentation ont été poussés. Ils ne modifient aucun fichier embarqué dans l'installateur : le candidat `1d3d78b3` reste celui à recetter.
 
 ## 1. Commits locaux (aucun push, aucune branche créée)
 
@@ -107,7 +155,21 @@ Les deux moteurs passent à 216/216.
   - la suite complète avec un lanceur instrumenté : à la fin restent 39 fenêtres wx (Dialog, Frame, MainFrame, `_DialogAttenteEnvoi`). Les détruire, vider la file d'événements puis forcer deux `gc.collect()` réussit, mais le plantage se produit **ensuite**, pendant le nettoyage des modules à la sortie.
 - **Conclusion** : il ne s'agit ni d'un test Mailjet en particulier, ni des fenêtres restantes. Un objet d'extension C (wx, ou une autre bibliothèque chargée par la suite) est libéré après son contexte natif. Seul l'ordre d'exécution le fait apparaître juste après les tests Mailjet.
 - **Effet** : aucun sur les verdicts, qui sont écrits avant. Le code de sortie 139 masque en revanche le résultat pour une CI qui ne lit que le code retour.
-- **Proposition (chantier séparé, non appliquée)** : un lanceur de tests qui termine par `os._exit(0 si succès sinon 1)` après le compte rendu, puis la recherche par dichotomie de l'extension en cause. Rien n'indique un risque pour l'exécutable : le chemin de fermeture de l'application est différent et a été qualifié en BUG-008.
+- **Proposition initiale** : un lanceur de tests qui termine par `os._exit` après le compte rendu, puis une recherche par dichotomie.
+
+**Cause établie le 15/12/2026 par bissection automatique** (`bissection_sortie.py`, journal `bissection-sortie.log`, hors dépôt) :
+- **Préfixe minimal** : le plantage apparaît au 251ᵉ module, `test_quotients_validite_dialog`.
+- **Combinaison minimale reproductible**, en 4 s : `test_piece_quotient_dialog`, `test_pieces_jointes_accumulation` et `test_quotients_validite_dialog`.
+- **Mécanisme** : `test_pieces_jointes_accumulation` créait un **nouveau `wx.App` à chaque test**, alors qu'une application existait déjà. Les applications remplacées restaient référencées par les modules de test. Elles sont détruites pendant la finalisation de Python, après leur contexte natif, d'où la violation d'accès.
+- **Correctif** : réutiliser l'application vivante, `wx.GetApp() or wx.App(False)`. Le trio passe de 139 à 0, alors que l'état antérieur reproduit 139.
+- **Plantage résiduel** : la suite complète sort encore en 139. **50 autres modules** créent eux aussi un `wx.App` sans réutiliser l'existant.
+- **Correctif systématique proposé, hors RC** :
+  - appliquer la même réutilisation dans ces modules, ou une fixture partagée « une seule application wx par processus » ;
+  - qualifier les tests réservés au runner, dont certains attendent une application neuve.
+
+  C'est mécanique mais touche une cinquantaine de fichiers.
+- **Sans effet sur l'exécutable** : il ne crée qu'une seule application, et la fermeture normale sans processus résiduel est qualifiée par la CI.
+- **Sans effet sur les verdicts** : les listes ciblées de la CI sortent à 0.
 
 ## 6. Performances sur les volumes réels de Pêle-Mêle (copie du 14/12/2026, lecture seule)
 
@@ -212,15 +274,22 @@ Aucune de ces branches n'est modifiée à ce stade.
 
 ## 12. Actions restantes avant publication
 
-1. Validation de ce bilan par la direction.
-2. Autorisation de push de `wx` par fast-forward vérifié (SHA attendu `4eaaf4c8`), CI rapide et qualification Connecthys sur le SHA, puis build Windows du candidat.
-3. Recette Windows complète ([RECETTE_WINDOWS_RC_2026-12-15.md](RECETTE_WINDOWS_RC_2026-12-15.md)).
-4. Section de version, puis décision de publication en préversion. Pas de déploiement en production avant validation.
+1. ~~Push `wx`, CI, build Windows du candidat~~ : **fait** (§ 1 bis).
+2. ~~Section `Versions.txt`~~ : **fait** ; affichée par le candidat.
+3. **Recette Windows métier** par un opérateur, sur le Setup ou le portable `1d3d78b3`, en poste isolé ([RECETTE_WINDOWS_RC_2026-12-15.md](RECETTE_WINDOWS_RC_2026-12-15.md)), y compris :
+   - le scénario C3 bis (limite des restrictions de communication) ;
+   - R2 et R3 (cohabitation et retour RC11.5).
+4. Vérification par la direction des familles soumises à une restriction juridique de communication, avant le déploiement (note de version, « Limite connue »).
+5. Validation finale, puis publication en préversion par un workflow dédié à créer sur décision explicite. Aucun workflow de publication RC12 n'existe. Pas de déploiement en production avant validation, et **avant le premier lot de facturation de janvier 2027**.
 
 ## Reprise
 
-- Commits : voir § 1 ; bundle hors dépôt ; arbre de travail propre, sauf les trois documents non commités.
-- Journaux : `F:\Dev\Noethys-SL-qualif-bdd\` (`suite-complete-sqlite-RCFINALE.log`, `diag-sortie-suite.log`, `qualif-*-20261215-11*.log`).
+- Commits : voir § 1 et § 1 bis, tous poussés sur `wx`. Le bundle d'avant push est hors dépôt.
+- Journaux : `F:\Dev\Noethys-SL-qualif-bdd\`, à savoir :
+  - `suite-complete-sqlite-RCFINALE.log` et `suite-complete-sqlite-RC12.log` ;
+  - `qualif-*-20261215-11*.log` et `qualif-*-20261215-170321.log` ;
+  - `bissection-sortie.log`, `diag-sortie-suite.log`.
+- Candidat : `candidat-rc12-1d3d78b3\` (artefact CI vérifié) ; kit de recette portable : `recette-rc12\` (base fictive seulement).
 - Rejeux réels : `F:\Dev\Noethys-SL-Audit-PRIVE-2026-12-14\RCFINALE\` (hors Git).
 
 REPRISE=PASS
