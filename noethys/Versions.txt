@@ -1,3 +1,19 @@
+Version Noethys SL 0.1.0 RC12 (15/12/2026) :
+
+- Adhésions : contrôle commun à la facturation, à Connecthys et aux listes, participation par participation, à la date de chaque participation.
+- Facturation : contrôle des adhésions toujours actif et nominatif, signalement maintenu jusqu'à régularisation, décision tracée dans l'historique ; aucune facturation bloquée.
+- Facturation : adhésions proposées sur la saison ou l'année paramétrée au lieu de 12 mois glissants ; adhésions famille et autres types exigés reconnus, sans double adhésion.
+- Facturation : date de départ du contrôle des adhésions réglable dans le type d'adhésion existant ; aucune régularisation rétroactive automatique.
+- Facturation : cotisations non facturées conservées au changement d'année ; anciennes cotisations intégrables sur choix explicite seulement.
+- Facturation : colonne « Adhésion à régulariser » dans la sélection des factures, avec accès à la fiche famille et au détail.
+- Connecthys : adhésion contrôlée aux dates des réservations demandées (manquante, expirée ou en cours).
+- Listes et courriers : cotisations manquantes calculées par enfant ; informations destinées aux familles limitées aux adhésions dues.
+- Connecthys : notification des réservations à toutes les adresses personnelles valides des titulaires, sans choix manuel, un message par destinataire ; adresse professionnelle jamais utilisée automatiquement.
+- Connecthys : statut des notifications distinct de la demande, nouvelle tentative limitée aux destinataires en échec, envoi interrompu laissé « à vérifier » sans renvoi automatique, un seul envoi depuis deux postes.
+- Connecthys : inscriptions, locations, factures et reçus inchangés.
+- Historique : traces des adhésions enregistrées dans une catégorie connue des versions précédentes ; retour à la RC11.5 possible sans erreur d'affichage.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC11.5 (10/12/2026) :
 
 - Connecthys : rétablissement du remplacement automatique d'une journée par une demi-journée et inversement ; les priorités sont évaluées en tenant compte des annulations explicites de la même inscription et date.

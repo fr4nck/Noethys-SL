@@ -30,9 +30,9 @@
 
 PRODUCT_NAME = u"Noethys SL"
 
-# Forme canonique (tag Git, noms d'artefacts) : noethys-sl-0.1.0-rc.11.5,
-# Noethys-SL-0.1.0-rc.11.5-Windows-portable.zip, Noethys-SL-0.1.0-rc.11.5-Setup.exe
-PRODUCT_VERSION = "0.1.0-rc.11.5"
+# Forme canonique (tag Git, noms d'artefacts) : noethys-sl-0.1.0-rc.12,
+# Noethys-SL-0.1.0-rc.12-Windows-portable.zip, Noethys-SL-0.1.0-rc.12-Setup.exe
+PRODUCT_VERSION = "0.1.0-rc.12"
 
 # Forme affichée à l'utilisateur (titre de fenêtre, à propos, écran d'accueil)
-PRODUCT_VERSION_DISPLAY = u"0.1.0 RC11.5"
+PRODUCT_VERSION_DISPLAY = u"0.1.0 RC12"
