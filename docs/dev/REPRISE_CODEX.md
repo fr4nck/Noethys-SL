@@ -1,5 +1,24 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## Candidat RC12 (adhésions L0–L7, MAIL-MULTI-01) — GO de construction, push `wx` (15/12/2026)
+
+**GO de la direction** : poursuite de la qualification et construction du candidat Windows. Push sur `wx` autorisé, sans publication automatique. `main` et `qt` ne sont pas modifiés. Aucun déploiement en production, aucune publication officielle sans validation finale.
+
+**Commits sur `wx`**, au-dessus de `4eaaf4c8` et des deux commits ci-dessous :
+1. correctif technique : compatibilité RC11.5 de l'historique (catégorie 22 au lieu de 42/43, lecture tolérante), et test Mailjet MySQL ;
+2. documentation : bilan final § 0, recette Windows RC12, note `docs/releases/noethys-sl-0.1.0-rc.12.md` avec la limite des restrictions de communication, et cette entrée ;
+3. `build(wx)` : version `0.1.0-rc.12`, section RC12 de `Versions.txt`, workflow `noethys-sl-rc12-windows.yml` (marqueur `[candidate rc12]`, aucun job de publication).
+
+**Qualification locale** : MySQL 5.7.44 et MariaDB 11.8.6, 216/216 sur chaque moteur, avec les clients `mysqldump`/`mysql` réels. Journaux `F:\Dev\Noethys-SL-qualif-bdd\qualif-*-20261215-170321.log`.
+
+**Environnement du poste** : `psutil` et `xlrd` installés dans le Python 3.10 ; `qualifier.ps1` complété.
+
+Les SHA poussés, les runs CI et les empreintes du candidat sont relevés dans le [bilan final](BILAN_FINAL_RC_2026-12-15.md) § 1 bis.
+
+## Adhésions L0–L7 et Connecthys MAIL-MULTI-01 — commits locaux, qualification finale (15/12/2026)
+
+Arbre de travail `F:\Dev\Noethys-SL-L0L1-2026-12-14`, *detached HEAD*, aucune branche créée. Deux commits locaux, **non poussés**, parent `wx` = `origin/wx` = `4eaaf4c88e7f9084060e1ab83c236fdc55c015f7` (fast-forward possible) : `d79546ec08c981c4e012a1d33ab9c0ee5215d322` (adhésions L0 à L7) puis `c3e8184da4dd16ed7e76b1de3ebba462d217a4a4` (MAIL-MULTI-01). Bundle vérifié hors dépôt : `F:\Dev\Noethys-SL-qualif-bdd\RC_commits_d79546ec_c3e8184d.bundle`. Main `8e60674f` et Qt `ea441d12` inchangés ; correctifs **EN ATTENTE** (moteur commun, garde d'envoi) ou **NON APPLICABLE** en l'état (L4, MAIL-MULTI-01 : suivi anti-doublon propre à wx) pour ces branches. Qualification : suite SQLite 3 560 tests sans échec (4 erreurs d'environnement : psutil/xlrd absents du Python du poste) ; MySQL 5.7.44 et MariaDB 11.8.6 sur 19 modules (3 échecs préexistants, identiques sur `4eaaf4c8`) ; rejeux réels en lecture seule. Plantage 139 à la finalisation de l'interpréteur, préexistant, sans effet sur les verdicts. Verdict : **NO-GO publication en l'état, GO candidat Windows et recette** — voir [bilan final](BILAN_FINAL_RC_2026-12-15.md) et [recette Windows](RECETTE_WINDOWS_RC_2026-12-15.md). Aucun push, aucune publication, aucun déploiement. REPRISE=PASS.
+
 ## P1 Connecthys — qualification RC11.5 et publication explicite (10/12/2026)
 
 Source wx `7fba96f2ab6c6ceb100ffab6d4be80723c706f25` : Hotfix Windows [48566485511](https://github.com/fr4nck/Noethys-SL/actions/runs/48566485511) PASS, qualification Connecthys [48566485594](https://github.com/fr4nck/Noethys-SL/actions/runs/48566485594) PASS, CI rapide [48566485431](https://github.com/fr4nck/Noethys-SL/actions/runs/48566485431) PASS. Les trois runs portent sur le même SHA. Journaux du job 149222562220 : les sept tests de remplacement du gestionnaire réel (dont six permutations dans un test paramétré) sont PASS. Artefact candidat 16414664562 non expiré ; Setup SHA256 795dad72cb7305d6f8b6d3f769d8064b29bb2d15ea48daffbae04f477cbdf089, portable SHA256 9866d60cd4821b9d535223ddaa4f4c07164092cb3c41fe14f7e12ccf0ecf5365, relevés dans le journal Windows.
