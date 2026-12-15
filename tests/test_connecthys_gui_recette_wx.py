@@ -222,7 +222,7 @@ class RecetteConnecthysGraphique(unittest.TestCase):
         with mock.patch.object(self.module.UTILS_Portail_situation, "LireSituation",
                                return_value=self._situation_fictive()) as lire:
             d.MAJ_situation()
-        lire.assert_called_once_with(3, 77)
+        lire.assert_called_once_with(3, 77, IDaction=41)
         self._tour_events()
         self._verifier_geometrie()
         self.assertIn("83,50", d.situation_solde_jour.GetLabel())
@@ -243,7 +243,7 @@ class RecetteConnecthysGraphique(unittest.TestCase):
         with mock.patch.object(self.module.UTILS_Portail_situation, "LireSituation",
                                return_value=self._situation_fictive(4)) as lire:
             d.MAJ_situation()
-        lire.assert_called_once_with(4, 78)
+        lire.assert_called_once_with(4, 78, IDaction=41)
         self._tour_events()
         self.assertEqual(d.situation_factures_table.GetItemCount(), 0)
         self.assertIn("Aucune facture", d.situation_factures_total.GetLabel())
