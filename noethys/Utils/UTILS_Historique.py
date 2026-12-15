@@ -57,10 +57,28 @@ CATEGORIES = {
     39 : _(u"Suppression d'une location"),
     40 : _(u"Période AEEH contrôlée sur justificatif"),
     41 : _(u"Confirmation parentale de fiche enfant reçue"),
-    42 : _(u"Facturation émise malgré une adhésion à régulariser"),
-    43 : _(u"Cotisation antérieure non facturée intégrée sur décision explicite"),
 
 }
+
+# Compatibilité descendante (RC11.5 et antérieures) : ces versions lisent
+# CATEGORIES[IDcategorie] sans valeur par défaut dans « Chronologie » et
+# « Informations sur le fichier ». Une base partagée entre postes, ou rendue
+# à une version précédente, ne doit donc contenir aucune catégorie inconnue
+# d'elles. Les traces des adhésions (facturation émise malgré une adhésion
+# à régulariser, cotisation antérieure intégrée sur décision explicite)
+# utilisent la catégorie existante « Modification d'une cotisation » ; le
+# texte de l'action les distingue. Ne pas ajouter de catégorie > 41 sans
+# décision explicite sur la compatibilité des postes non mis à jour.
+CATEGORIE_ADHESION_A_REGULARISER = 22
+CATEGORIE_COTISATION_ANTERIEURE_INTEGREE = 22
+
+
+def NomCategorie(IDcategorie):
+    """ Libellé tolérant : une catégorie écrite par une version plus récente
+    ne doit jamais empêcher l'affichage de l'historique. """
+    if IDcategorie in CATEGORIES:
+        return CATEGORIES[IDcategorie]
+    return _(u"Autre action (catégorie %s)") % IDcategorie
 
 DICT_COULEURS = {
     (166, 245, 156) : (4, 5),

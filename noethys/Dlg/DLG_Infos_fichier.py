@@ -163,7 +163,7 @@ class Informations():
         listeTemp = self.DB.ResultatReq()
         
         for IDcategorie, nbreActions in listeTemp :
-            labelCategorie = UTILS_Historique.CATEGORIES[IDcategorie]
+            labelCategorie = UTILS_Historique.NomCategorie(IDcategorie)
             listeItems.append((labelCategorie, str(nbreActions)))
                 
         return nomCategorie, listeItems

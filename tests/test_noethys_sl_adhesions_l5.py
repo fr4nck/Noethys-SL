@@ -242,7 +242,7 @@ class ControleEtChoixTests(unittest.TestCase):
             with patch("Utils.UTILS_Identification.GetIDutilisateur", lambda: 1, create=True):
                 g["TracerDecisionsAdhesions"](ctx, 160, [11])
             traces = e.lire("SELECT IDcategorie, IDdonnee FROM historique ORDER BY IDcategorie")
-            self.assertIn((43, 700), traces)
+            self.assertIn((22, 700), traces)
             self.assertEqual(e.compte("cotisations"), 2)   # aucune création, aucune modification
 
 

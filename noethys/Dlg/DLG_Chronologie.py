@@ -56,7 +56,7 @@ class Track(object):
             self.nomComplet_individu = u""
         # Catégorie
         self.IDcategorie = donnees[6]
-        self.nomCategorie = UTILS_Historique.CATEGORIES[self.IDcategorie]
+        self.nomCategorie = UTILS_Historique.NomCategorie(self.IDcategorie)
         # Texte de l'action
         self.action = donnees[7]
         self.description = _(u"%s \n\n- par %s -") % (self.action, self.nomComplet_utilisateur)
@@ -130,8 +130,12 @@ class Timeline(TL.TimelinePerso):
             date = TL.DateEngEnDateDD(track.date)
             heure = TL.HeureStrEnTime(track.heure)
             dateDebut = datetime.datetime(date.year, date.month, date.day, heure.hour, heure.minute, heure.second)
-            nomCategorie = dictCategories[track.IDcategorie]
+            nomCategorie = track.nomCategorie
             texte = nomCategorie
+            if track.IDcategorie not in dictCategorieTemp :
+                # Catégorie inconnue (écrite par une version plus récente)
+                dictCategorieTemp[track.IDcategorie] = TL.Category(nomCategorie, (255, 255, 255), True)
+                self.categories.append(dictCategorieTemp[track.IDcategorie])
             categorie = dictCategorieTemp[track.IDcategorie]
             description = track.description
             icon = None

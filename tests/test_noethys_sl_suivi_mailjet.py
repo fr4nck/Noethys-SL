@@ -287,8 +287,10 @@ class JournalMySQLTests(unittest.TestCase):
         fichier = env._nom(env.base)
         db = GestionDB.DB(nomFichier=fichier, suffixe=None)
         try:
-            db.CreationTable('parametres', dicoDB=DATA_Tables.DB_DATA)
-            db.Commit()
+            # La fixture d'adhésions peut déjà avoir créé « parametres ».
+            if not db.IsTableExists('parametres'):
+                db.CreationTable('parametres', dicoDB=DATA_Tables.DB_DATA)
+                db.Commit()
         finally:
             db.Close()
         journal = S.Journal(fichier)

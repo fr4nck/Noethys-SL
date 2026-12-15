@@ -374,9 +374,12 @@ class Dialog(wx.Dialog):
         return True
 
     def TracerDecisionsAdhesions(self, IDlot, comptes_payeurs):
-        """L2 : une ligne d'historique (catégorie 42) par personne dont
+        """L2 : une ligne d'historique par personne dont
         l'adhésion reste à régulariser dans les factures émises. Aucune
-        modification d'adhésion, de prestation ni de facture."""
+        modification d'adhésion, de prestation ni de facture.
+        Catégorie existante « Modification d'une cotisation » : compatible
+        avec les postes encore en RC11.5 (voir UTILS_Historique)."""
+        from Utils import UTILS_Historique
         controle = getattr(self, "_controle_cotisations", None) or {}
         synthese = controle.get("synthese") or []
         refusees = set(int(x) for x in (controle.get("refusees") or []))
@@ -389,7 +392,7 @@ class Dialog(wx.Dialog):
                        if e["IDtitulaire"] in refusees else u"")
             familles = sorted(e.get("familles") or [])
             actions.append({
-                "IDcategorie": 42,
+                "IDcategorie": UTILS_Historique.CATEGORIE_ADHESION_A_REGULARISER,
                 "IDindividu": e["IDtitulaire"],
                 "IDfamille": familles[0] if familles else None,
                 "IDdonnee": IDlot,
@@ -400,7 +403,7 @@ class Dialog(wx.Dialog):
             if c["IDcompte_payeur"] is not None and int(c["IDcompte_payeur"]) not in payeurs:
                 continue
             actions.append({
-                "IDcategorie": 43,
+                "IDcategorie": UTILS_Historique.CATEGORIE_COTISATION_ANTERIEURE_INTEGREE,
                 "IDindividu": c["IDindividu"],
                 "IDfamille": c["IDfamille"],
                 "IDdonnee": c["IDprestation"],
@@ -410,7 +413,6 @@ class Dialog(wx.Dialog):
                     float(c["montant"] or 0.0)),
             })
         if actions:
-            from Utils import UTILS_Historique
             UTILS_Historique.InsertActions(actions)
         return len(actions)
 

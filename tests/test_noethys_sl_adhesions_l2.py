@@ -220,12 +220,12 @@ class ParcoursFacturationTests(unittest.TestCase):
             self.assertEqual(journal["choix"], [])
             self.assertEqual(ctx._controle_cotisations["statut"], "detection")
             self.assertEqual(e.compte("cotisations"), 0)
-            # Après émission : une trace par personne, catégorie 42.
+            # Après émission : une trace par personne, catégorie 22 connue de la RC11.5.
             with patch("Utils.UTILS_Identification.GetIDutilisateur", lambda: 1, create=True):
                 n = g["TracerDecisionsAdhesions"](ctx, 157, [11])
             self.assertEqual(n, 1)
             traces = e.lire("SELECT IDcategorie, IDindividu, IDfamille, IDdonnee, action FROM historique")
-            self.assertEqual([(t[0], t[1], t[2], t[3]) for t in traces], [(42, 100, 1, 157)])
+            self.assertEqual([(t[0], t[1], t[2], t[3]) for t in traces], [(22, 100, 1, 157)])
             self.assertIn(u"lot 157", traces[0][4])
             self.assertEqual(e.compte("cotisations"), 0)
 
