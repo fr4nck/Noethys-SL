@@ -63,11 +63,18 @@ class FacturationP1WxTests(unittest.TestCase):
     def fake(self, prestations=None):
         return SimpleNamespace(dictParametres=params(prestations))
 
-    def test_prestations_hors_cotisation_ne_declenchent_rien(self):
-        with patch.object(E, "Proposer") as proposer:
+    def test_prestations_hors_cotisation_controle_sans_creation(self):
+        # L2 (décision du 14/12/2026) : contrôle même sans « Cotisations »,
+        # mais aucune proposition présentée ni aucune création.
+        prop = proposition()
+        with patch.object(E, "Proposer", return_value=prop) as proposer, \
+                patch.object(E, "Executer") as executer, \
+                patch.object(wx, "MultiChoiceDialog") as choix:
             self.assertTrue(UI.Dialog.PreparerCotisationsPourApercu(
                 self.fake(["consommation"])))
-            proposer.assert_not_called()
+            proposer.assert_called_once()
+            executer.assert_not_called()
+            choix.assert_not_called()
 
     def test_creation_uniquement_apres_confirmation_et_avant_apercu(self):
         prop = proposition()

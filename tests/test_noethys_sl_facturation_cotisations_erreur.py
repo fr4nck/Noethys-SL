@@ -35,7 +35,9 @@ class FacturationControleCotisationsTests(unittest.TestCase):
             return {"propositions": [], "a_verifier": []}
 
         utils = types.ModuleType("Utils")
-        utils.UTILS_Adhesions_echeances = types.SimpleNamespace(Proposer=proposer)
+        from Utils import UTILS_Adhesions_echeances as reel
+        utils.UTILS_Adhesions_echeances = types.SimpleNamespace(
+            Proposer=proposer, TexteAnomalies=reel.TexteAnomalies)
         utils.UTILS_Identification = types.SimpleNamespace(GetIDutilisateur=lambda: 1)
         environnement = {"wx": wx, "_": lambda texte: texte, "datetime": datetime}
         with patch.dict(sys.modules, {"Utils": utils}):
@@ -68,10 +70,17 @@ class FacturationControleCotisationsTests(unittest.TestCase):
         self.assertTrue(resultat)
         self.assertEqual(appels, [])
 
-    def test_cotisations_non_selectionnees_ne_lancent_pas_de_controle(self):
-        resultat, appels = self.executer(choix=2, cotisations=False)
+    def test_cotisations_non_selectionnees_controle_sans_creation(self):
+        # L2 (décision du 14/12/2026) : le contrôle s'exécute toujours ;
+        # sans anomalie, aucune boîte ; sans « Cotisations », jamais de création.
+        resultat, appels = self.executer(choix=2, panne=False, cotisations=False)
         self.assertTrue(resultat)
         self.assertEqual(appels, [])
+
+    def test_cotisations_non_selectionnees_panne_signalee(self):
+        resultat, appels = self.executer(choix=2, cotisations=False)
+        self.assertFalse(resultat)
+        self.assertEqual(len(appels), 1)
 
 
 if __name__ == "__main__":

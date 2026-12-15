@@ -89,6 +89,8 @@ class Panel(wx.Panel):
 
     def MAJ(self):
         # Paramètres
+        # L7 : contrôle des adhésions déjà calculé (indicateur, sans relecture).
+        self.ctrl_factures.controle_adhesions = getattr(self.parent, "_controle_cotisations", None)
         self.ctrl_factures.SetParametres(self.parent.dictParametres)
         # Montant
         try:
@@ -294,6 +296,22 @@ class Panel(wx.Panel):
                 DB.Close()
             self.EcritStatusbar(u"")
             dlgProgress.Destroy()
+            # L2 : trace des émissions décidées malgré une adhésion non
+            # régularisée. Les factures sont déjà émises : un échec de la
+            # trace est signalé mais n'annule jamais l'émission.
+            try:
+                tracer = getattr(self.parent, "TracerDecisionsAdhesions", None)
+                if tracer is not None:
+                    tracer(self.parent.dictParametres.get("IDlot"),
+                           [ligne["IDcompte_payeur"] for ligne in lot])
+            except Exception as err_trace:
+                traceback.print_exc(file=sys.stdout)
+                dlg = wx.MessageDialog(
+                    self, _(u"Les factures ont été émises, mais la trace des adhésions à régulariser "
+                            u"n'a pas pu être enregistrée dans l'historique :\n\n%s") % err_trace,
+                    _(u"Trace non enregistrée"), wx.OK | wx.ICON_WARNING)
+                dlg.ShowModal()
+                dlg.Destroy()
 
         except Exception as err:
             dlgProgress.Destroy()

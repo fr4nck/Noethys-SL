@@ -47,6 +47,10 @@ class Track(object):
         self.total_reports = dictCompte["total_reports"]
         self.du_total = self.total - self.ventilation + self.total_reports
         self.nomSansCivilite = dictCompte["nomSansCivilite"]
+        # L7 : indicateur « Adhésion à régulariser » (moteur commun)
+        self.adhesion = u""
+        self.adhesion_grave = False
+        self.adhesion_detail = None
 
         
                                 
@@ -56,6 +60,7 @@ class ListView(FastObjectListView):
         self.dictParametres = {}
         self.dictComptes = {}
         self.donnees = []
+        self.controle_adhesions = None
         self.nom_fichier_liste = __file__
         FastObjectListView.__init__(self, *args, **kwds)
         # DictTitulaires
@@ -88,6 +93,7 @@ class ListView(FastObjectListView):
                                                         mention2=self.dictParametres["mention2"],
                                                         mention3=self.dictParametres["mention3"],
                                                         inclure_cotisations_si_conso=self.dictParametres["inclure_cotisations_si_conso"],
+                                                        cotisations_incluses=self.dictParametres.get("cotisations_incluses", ()),
                                                         )
             del dlgAttente
         except Exception as err:
@@ -106,10 +112,25 @@ class ListView(FastObjectListView):
             else :
                 self.dictComptes = {}
             
+        # L7 : indicateur calculé à partir du contrôle déjà effectué avant
+        # l'aperçu (aucune requête ni connexion supplémentaire).
+        try :
+            from Utils import UTILS_Adhesions_echeances
+            indicateurs = UTILS_Adhesions_echeances.IndicateursFacturation(self.controle_adhesions, self.dictComptes)
+        except Exception as err :
+            traceback.print_exc(file=sys.stdout)
+            indicateurs = dict((ID, {"texte": _(u"Indicateur indisponible : %s") % err, "grave": True, "personnes": [],
+                                     "categories": ["indisponible"]}) for ID in self.dictComptes)
+
         # Branches COMPTE
         listeListeView = []
         for IDcompte_payeur, dictCompte in self.dictComptes.items() :
             track = Track(IDcompte_payeur, dictCompte)
+            detail = indicateurs.get(IDcompte_payeur)
+            if detail :
+                track.adhesion = detail["texte"]
+                track.adhesion_grave = detail["grave"]
+                track.adhesion_detail = detail
             listeListeView.append(track)
         return listeListeView
 
@@ -127,6 +148,11 @@ class ListView(FastObjectListView):
             if track.ventilation < track.total :
                 return self.imgOrange
             return self.imgRouge
+
+        def GetImageAdhesion(track):
+            if not track.adhesion :
+                return None
+            return self.imgRouge if track.adhesion_grave else self.imgOrange
 
         def GetImageDuTotal(track):
             if track.du_total == 0.0 or track.du_total == None :
@@ -155,6 +181,7 @@ class ListView(FastObjectListView):
             ColumnDefn(_(u"Dû période"), "right", 85, "du_periode", typeDonnee="montant", stringConverter=FormateMontant, imageGetter=GetImageDuPeriode),
             ColumnDefn(_(u"Rep. impayés"), "right", 90, "total_reports", typeDonnee="montant", stringConverter=FormateMontant),
             ColumnDefn(_(u"Dû total"), "right", 85, "du_total", typeDonnee="montant", stringConverter=FormateMontant, imageGetter=GetImageDuTotal),
+            ColumnDefn(_(u"Adhésion à régulariser"), "left", 260, "adhesion", typeDonnee="texte", imageGetter=GetImageAdhesion),
         ])
         self.CreateCheckStateColumn(0)
         self.SetSortColumn(self.columns[2])
@@ -202,6 +229,24 @@ class ListView(FastObjectListView):
         item.SetBitmap(wx.Bitmap(Chemins.GetStaticPath("Images/16x16/Apercu.png"), wx.BITMAP_TYPE_PNG))
         menuPop.AppendItem(item)
         self.Bind(wx.EVT_MENU, self.ApercuToutes, id=id)
+
+        # L7 : accès direct au dossier et au détail des adhésions à régulariser
+        menuPop.AppendSeparator()
+        track_selection = self.Selection()[0] if len(self.Selection()) > 0 else None
+
+        id = wx.Window.NewControlId()
+        item = wx.MenuItem(menuPop, id, _(u"Ouvrir la fiche famille"))
+        item.SetBitmap(wx.Bitmap(Chemins.GetStaticPath("Images/16x16/Famille.png"), wx.BITMAP_TYPE_PNG))
+        menuPop.AppendItem(item)
+        self.Bind(wx.EVT_MENU, self.OuvrirFicheFamille, id=id)
+        if track_selection == None or track_selection.IDfamille == None : item.Enable(False)
+
+        id = wx.Window.NewControlId()
+        item = wx.MenuItem(menuPop, id, _(u"Détail des adhésions à régulariser"))
+        item.SetBitmap(wx.Bitmap(Chemins.GetStaticPath("Images/16x16/Information.png"), wx.BITMAP_TYPE_PNG))
+        menuPop.AppendItem(item)
+        self.Bind(wx.EVT_MENU, self.DetailAdhesions, id=id)
+        if track_selection == None or not track_selection.adhesion : item.Enable(False)
 
         menuPop.AppendSeparator()
 
@@ -274,6 +319,46 @@ class ListView(FastObjectListView):
         
     def GetTracksCoches(self):
         return self.GetCheckedObjects()
+
+    def OuvrirFicheFamille(self, event=None):
+        """L7 : accès au dossier de la famille depuis la liste de facturation."""
+        if len(self.Selection()) == 0 :
+            return
+        track = self.Selection()[0]
+        if track.IDfamille == None :
+            return
+        from Utils import UTILS_Utilisateurs
+        if UTILS_Utilisateurs.VerificationDroitsUtilisateurActuel("familles_fiche", "consulter") == False : return
+        from Dlg import DLG_Famille
+        dlg = DLG_Famille.Dialog(self, track.IDfamille)
+        dlg.ShowModal()
+        dlg.Destroy()
+
+    def TexteDetailAdhesions(self, track):
+        """Détail nominatif, une ligne par personne (aucune alerte répétée)."""
+        detail = track.adhesion_detail or {}
+        if not detail.get("personnes") :
+            return track.adhesion
+        from Utils import UTILS_Adhesions_echeances
+        lignes = [_(u"Famille : %s") % track.nomSansCivilite, u""]
+        for p in detail["personnes"] :
+            lignes.append(u"• %s : %s" % (p["nom"], u", ".join(UTILS_Adhesions_echeances.LIBELLES_INDICATEUR[c] for c in p["categories"])))
+        lignes.append(u"")
+        lignes.append(_(u"Rien n'est modifié automatiquement : la régularisation se fait depuis la fiche famille."))
+        return u"\n".join(lignes)
+
+    def DetailAdhesions(self, event=None):
+        if len(self.Selection()) == 0 :
+            return
+        track = self.Selection()[0]
+        if not track.adhesion :
+            return
+        dlg = wx.MessageDialog(self, self.TexteDetailAdhesions(track) + u"\n\n" + _(u"Ouvrir la fiche famille ?"),
+                               _(u"Adhésion à régulariser"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_INFORMATION)
+        reponse = dlg.ShowModal()
+        dlg.Destroy()
+        if reponse == wx.ID_YES :
+            self.OuvrirFicheFamille()
 
     def SetParametres(self, dictParametres={}):
         self.dictParametres = dictParametres

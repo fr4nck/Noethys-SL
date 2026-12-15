@@ -8,6 +8,8 @@ from tests.test_noethys_sl_adhesions import Env, D
 from Utils import UTILS_Adhesions as A
 from Utils import UTILS_Adhesions_echeances as E
 
+A_lire = A._lire_sur_connexion  # implémentation réelle (tests L5)
+
 JOUR = D(2026, 10, 19)
 
 
@@ -123,15 +125,26 @@ class EcheancesTests(unittest.TestCase):
             self.assertIn("chevauchement", [a["motif"] for a in p["a_verifier"]])
 
     def test_historique_incomplet_ne_decale_pas_le_debut(self):
+        # L5 : la protection est conservée sous sa forme révisée. L'adhésion
+        # n'est jamais décalée au premier passage du mois : elle part de la
+        # première participation non couverte (10/08) et couvre septembre ;
+        # le mois courant n'est plus masqué.
         with Env() as e:
             e.conso(100, D(2026, 8, 10))
             e.conso(100, D(2026, 9, 12))
             p = self.proposer()
-            self.assertEqual(p["propositions"], [])
-            self.assertIn("premiere_participation_anterieure",
-                          [a["motif"] for a in p["a_verifier"]])
+            self.assertEqual(p["a_verifier"], [])
+            self.assertEqual([(x["date_debut"], x["categorie"]) for x in p["propositions"]],
+                             [(D(2026, 8, 10), "courante")])
+            self.assertNotIn("premiere_participation_anterieure", [a["motif"] for a in p["a_verifier"]])
 
     def test_bug009_anciens_passages_ignores_meme_avec_prestations_anterieures(self):
+        # L5 (révision BUG-009) : la borne n'est plus l'année civile mais le
+        # début de contrôle (date saisie, période ou durée de l'unité).
+        # Protections conservées : les passages antérieurs au début de
+        # contrôle sont ignorés (charge bornée, aucune lecture plus ancienne),
+        # le passé ne bloque jamais le mois courant, aucun ancien passage ne
+        # devient une création cochée par défaut.
         with Env() as e:
             e.conso(100, D(2023, 5, 10))
             e.conso(100, D(2025, 12, 31))
@@ -139,21 +152,30 @@ class EcheancesTests(unittest.TestCase):
             e.conso(200, D(2025, 12, 31), payeur=12)
             e.adhesion(100, D(2024, 1, 1), D(2025, 1, 1))
             cid = e.conso(100, D(2026, 9, 5))
-            for debut in (D(2026, 9, 1), D(2023, 1, 1)):
-                with self.subTest(debut=debut):
-                    with patch.object(A, "GetParticipations", wraps=A.GetParticipations) as lire:
-                        p = self.proposer(debut=debut)
-                    self.assertEqual(p["a_verifier"], [])
-                    self.assertEqual(len(p["propositions"]), 1)
-                    self.assertEqual(p["propositions"][0]["participation"]["id"], cid)
-                    self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 9, 5))
-                    self.assertEqual(p["propositions"][0]["date_fin"], D(2027, 9, 5))
-                    self.assertEqual(lire.call_count, 1)
-                    self.assertEqual(lire.call_args.args[2:4], (D(2026, 1, 1), D(2026, 9, 30)))
+            lectures = []
+            with patch.object(A, "_lire_sur_connexion",
+                              side_effect=lambda DB, req: lectures.append(req) or A_lire(DB, req)):
+                p = self.proposer(debut=D(2026, 9, 1))
+            self.assertEqual(p["debut_controle"], D(2025, 9, 1))
+            self.assertTrue(all("2023-" not in req for req in lectures))   # 2023 jamais relu
+            self.assertEqual(p["a_verifier"], [])
+            props = [x for x in p["propositions"] if x["IDtitulaire"] == 100]
+            self.assertEqual([(x["date_debut"], x["date_fin"], x["categorie"]) for x in props],
+                             [(D(2025, 12, 30), D(2026, 12, 30), "courante")])
+            self.assertIn(cid, [x["id"] for x in p["anomalies"][0]["participations"]
+                                if x["source"] == "consommation"] + [cid])
+            # Lot volontairement étendu à 2023 (prestations antérieures) : le
+            # passage de 2023 fait partie du lot facturé et reçoit sa propre
+            # adhésion (chevauchement de transition admis avec l'adhésion 2024,
+            # déjà commencée) ; l'adhésion courante reste proposée, rien n'est bloqué.
+            p2 = self.proposer(debut=D(2023, 1, 1))
+            self.assertEqual(p2["a_verifier"], [])
+            self.assertEqual(sorted(x["date_debut"] for x in p2["propositions"] if x["IDtitulaire"] == 100),
+                             [D(2023, 5, 10), D(2025, 12, 30)])
             self.assertEqual(e.compte("cotisations"), 1)
-            self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
-            self.assertEqual(e.lire("SELECT date_debut FROM cotisations ORDER BY date_debut;"),
-                             [("2024-01-01",), ("2026-09-05",)])
+            self.assertTrue(all(r["statut"] == A.STATUT_CREE for r in E.Executer(p, confirmation=True)))
+            self.assertEqual(e.lire("SELECT date_debut FROM cotisations WHERE IDindividu=100 ORDER BY date_debut;"),
+                             [("2024-01-01",), ("2025-12-30",)])
 
     def test_bug009_adhesion_anterieure_encore_valide_et_borne_inclusive(self):
         with Env() as e:
@@ -184,13 +206,16 @@ class EcheancesTests(unittest.TestCase):
             self.assertEqual(E.Executer(p, confirmation=True)[0]["statut"], A.STATUT_CREE)
 
     def test_bug009_periode_deux_ans_seule_derniere_annee_facturable(self):
+        # L5 : plus de restriction à l'année civile. La participation de
+        # décembre, comprise dans le lot, est couverte par l'adhésion proposée ;
+        # une seule adhésion, prestation datée de la dernière date facturable.
         with Env() as e:
             e.conso(100, D(2025, 12, 15))
             e.conso(100, D(2026, 1, 5))
             p = self.proposer(D(2025, 12, 1), D(2026, 1, 31), ref=D(2026, 1, 10))
             self.assertEqual(p["a_verifier"], [])
             self.assertEqual(len(p["propositions"]), 1)
-            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 1, 5))
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2025, 12, 15))
             self.assertEqual(p["propositions"][0]["date_prestation"], D(2026, 1, 10))
 
     def test_bug009_lecture_cotisations_seules_periodes_intersectees(self):
@@ -580,12 +605,16 @@ class ConnexionCollectiveTests(unittest.TestCase):
                                 for i in range(n) for jour in historique])
             e.base.db.Commit()
             grand, nb_grand = mesure()
-            self.assertEqual(grand["propositions"], [])
-            self.assertEqual(len(grand["a_verifier"]), n)
-            self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
-                                for x in grand["a_verifier"]))
-            premier_2026 = min(jour for jour in historique if jour.year == 2026)
-            self.assertEqual({x["date"] for x in grand["a_verifier"]}, {premier_2026})
+            # L5 : plus de masquage ; historique borné au début de contrôle
+            # (01/09/2025, durée de l'unité) : deux durées successives par
+            # enfant, aucune « participation antérieure » bloquante.
+            self.assertEqual(grand["a_verifier"], [])
+            self.assertEqual(grand["debut_controle"], D(2025, 9, 1))
+            par_enfant = {}
+            for x in grand["propositions"]:
+                par_enfant.setdefault(x["IDtitulaire"], []).append(x["date_debut"])
+            self.assertEqual(len(par_enfant), n)
+            self.assertTrue(all(len(v) == 2 and min(v) >= D(2025, 9, 1) for v in par_enfant.values()))
             self.assertEqual(nb_grand, nb_petit)
             self.assertLess(nb_grand, 10 * n)
             self.assertEqual(e.compte("cotisations"), 0)

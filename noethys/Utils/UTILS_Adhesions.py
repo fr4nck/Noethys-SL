@@ -765,7 +765,8 @@ def VerrouillerParametrageType(DB, IDtype_cotisation=None):
     return lambda: None
 
 
-def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutilisateur=None, date_prestation=None):
+def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutilisateur=None, date_prestation=None,
+                  periode_imposee=None):
     """ Crée UNE adhésion (cotisation + prestation `cotisation` + historique)
     dans une seule transaction, avec exactement les champs écrits par
     DLG_Saisie_cotisation.CTRL_Parametres.Sauvegarde pour une cotisation
@@ -777,17 +778,40 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
     d'écriture annule l'ensemble (aucune cotisation sans prestation, aucune
     prestation en double).
 
-    Retourne {"statut": STATUT_CREE|STATUT_RIEN|STATUT_A_VERIFIER, ...}. """
+    Retourne {"statut": STATUT_CREE|STATUT_RIEN|STATUT_A_VERIFIER, ...}.
+
+    L3 (`periode_imposee`, mode « périodes ») : dates, unité et tarif de
+    l'unité de cotisation à dates fixes paramétrée ; la participation
+    déclenchante doit rester NON COUVERTE (toutes règles communes), un
+    doublon exact est refusé, un chevauchement avec une ancienne période
+    est admis (transition). Sans `periode_imposee` : comportement historique
+    strictement inchangé (durée glissante, chevauchement refusé). """
     date_reference = _en_date(date_reference) or datetime.date.today()
-    date_debut = _en_date(participation["date"])
-    date_fin = CalculerDateFin(date_debut, config["duree"])
+    date_declencheur = _en_date(participation["date"])
+    if periode_imposee is not None:
+        date_debut = _en_date(periode_imposee["date_debut"])
+        date_fin = _en_date(periode_imposee["date_fin"])
+    else:
+        date_debut = date_declencheur
+        date_fin = CalculerDateFin(date_debut, config["duree"])
     periode = {"date_debut": date_debut, "date_fin": date_fin}
 
     # Le parcours facture/cloture fournit explicitement la date comptable.
     # L'API historique (tests et fonctions manuelles) reste inchangée,
     # mais aucune nouvelle voie financiere ne peut anticiper une seance.
     mode_echeance = date_prestation is not None
-    if mode_echeance:
+    if periode_imposee is not None:
+        if date_prestation is None:
+            return dict(periode, statut=STATUT_A_VERIFIER, motif="date_comptable_absente")
+        date_prestation = _en_date(date_prestation)
+        anticipee = periode_imposee.get("categorie") == "anticipee"
+        if (date_prestation > date_reference or date_reference > datetime.date.today()
+                or not (date_debut <= date_declencheur <= date_fin)
+                or (date_declencheur > date_reference and not anticipee)):
+            return dict(periode, statut=STATUT_A_VERIFIER, motif="date_financiere_future")
+        if periode_imposee.get("montant") is None:
+            return dict(periode, statut=STATUT_A_VERIFIER, motif="tarif_absent")
+    elif mode_echeance:
         date_prestation = _en_date(date_prestation)
         if (date_debut > date_reference or date_prestation > date_reference
                 or date_prestation < date_debut or date_reference > datetime.date.today()):
@@ -815,13 +839,17 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
         # l'etat non annule et le payeur (il peut avoir change depuis l'apercu).
         if mode_echeance:
             if participation["source"] == "consommation":
-                acces.ExecuterReq("""SELECT date, etat, IDactivite, IDcompte_payeur
+                acces.ExecuterReq("""SELECT date, etat, IDactivite, IDcompte_payeur, IDprestation
                 FROM consommations WHERE IDconso=%d AND IDindividu=%d;"""
                                   % (int(participation["id"]), int(IDindividu)))
                 preuves = [r for r in acces.ResultatReq()
                            if r[1] in ("reservation", "present")]
+                # Anticipation : la séance future doit être effectivement facturable.
+                if (periode_imposee is not None and preuves and periode_imposee.get("categorie") == "anticipee"
+                        and preuves[0][4] is None):
+                    preuves = []
                 preuve_valide = bool(preuves) and (
-                    _en_date(preuves[0][0]) == date_debut
+                    _en_date(preuves[0][0]) == date_declencheur
                     and preuves[0][2] == participation["IDactivite"]
                     and preuves[0][3] == participation.get("IDcompte_payeur"))
             elif participation["source"] == "prestation":
@@ -830,14 +858,14 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
                                   % (int(participation["id"]), int(IDindividu)))
                 preuves = acces.ResultatReq()
                 preuve_valide = bool(preuves) and (
-                    _en_date(preuves[0][0]) == date_debut
+                    _en_date(preuves[0][0]) == date_declencheur
                     and preuves[0][1] == "consommation"
                     and preuves[0][2] == participation["IDactivite"]
                     and preuves[0][3] == participation.get("IDcompte_payeur"))
                 if preuve_valide:
                     acces.ExecuterReq("""SELECT IDconso FROM consommations
                     WHERE IDindividu=%d AND IDactivite=%d AND date='%s';"""
-                                      % (IDindividu, participation["IDactivite"], date_debut))
+                                      % (IDindividu, participation["IDactivite"], date_declencheur))
                     preuve_valide = not acces.ResultatReq()
             else:
                 preuve_valide = False
@@ -851,35 +879,68 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
             if participation["IDactivite"] not in [r[0] for r in acces.ResultatReq()]:
                 return dict(periode, statut=STATUT_A_VERIFIER, motif="activite_non_eligible")
 
-        # Re-vérification sous verrou (idempotence)
-        acces.ExecuterReq("""SELECT IDcotisation FROM cotisations
-        WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut<='%s' AND date_fin>='%s';"""
-                          % (IDtitulaire, config["IDtype_cotisation"], date_debut, date_debut))
-        if acces.ResultatReq():
-            return {"statut": STATUT_RIEN, "motif": "adhesion_deja_valide"}
+        if periode_imposee is not None:
+            # Règles communes sous verrou : la participation déclenchante doit
+            # rester non couverte (tout type exigé, famille, structure).
+            from Utils import UTILS_Adhesions_couverture as couverture
 
-        # Aucune adhésion ne doit chevaucher la période à créer, y compris une
-        # adhésion future déjà enregistrée : la situation est laissée à vérifier.
-        acces.ExecuterReq("""SELECT IDcotisation, date_debut, date_fin FROM cotisations
-        WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut<='%s' AND date_fin>='%s'
-        ORDER BY date_debut, IDcotisation;"""
-                          % (IDtitulaire, config["IDtype_cotisation"], date_fin, date_debut))
-        chevauchements = [(ID, _en_date(debut), _en_date(fin)) for ID, debut, fin in acces.ResultatReq()]
-        if chevauchements:
-            return dict(periode, statut=STATUT_A_VERIFIER, motif="chevauchement", chevauchements=chevauchements)
-
-        # Au plus une adhésion à venir : une participation plus lointaine attend
-        # qu'une prochaine réconciliation la trouve sans adhésion à venir.
-        if date_debut > date_reference:
+            def lire_tx(req):
+                acces.ExecuterReq(req)
+                return acces.ResultatReq()
+            statuts = [p["statut"] for p in couverture.CouvertureParticipations(
+                date_declencheur, date_declencheur, individus=[IDindividu], lire=lire_tx)
+                if p["source"] == participation["source"] and p["id"] == int(participation["id"])]
+            if statuts and statuts[0] == couverture.COUVERTE:
+                return {"statut": STATUT_RIEN, "motif": "adhesion_deja_valide"}
+            if not statuts or statuts[0] not in couverture.STATUTS_ANOMALIE:
+                return dict(periode, statut=STATUT_A_VERIFIER, motif="participation_modifiee")
+            # Doublon exact refusé ; adhésion future chevauchante laissée à vérifier ;
+            # chevauchement avec une période ancienne admis (transition).
+            acces.ExecuterReq("""SELECT IDcotisation, date_debut, date_fin FROM cotisations
+            WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut<='%s' AND date_fin>='%s';"""
+                              % (IDtitulaire, config["IDtype_cotisation"], date_fin, date_debut))
+            existantes = [(ID, _en_date(d), _en_date(f)) for ID, d, f in acces.ResultatReq()]
+            if any(d == date_debut and f == date_fin for _ID, d, f in existantes):
+                return {"statut": STATUT_RIEN, "motif": "doublon"}
+            # Seule une adhésion commençant après la date de traitement doublerait
+            # une couverture future ; une période déjà commencée = transition admise.
+            futures = [(ID, d, f) for ID, d, f in existantes if d is not None and d > date_reference]
+            if futures:
+                return dict(periode, statut=STATUT_A_VERIFIER, motif="adhesion_a_venir_chevauchante",
+                            chevauchements=futures)
+            if (_periode_verrouillee(acces, date_prestation)
+                    or _periode_verrouillee(acces, date_declencheur)):
+                return dict(periode, statut=STATUT_A_VERIFIER, motif="periode_verrouillee")
+        else:
+            # Re-vérification sous verrou (idempotence)
             acces.ExecuterReq("""SELECT IDcotisation FROM cotisations
-            WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut>'%s';"""
-                              % (IDtitulaire, config["IDtype_cotisation"], date_reference))
+            WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut<='%s' AND date_fin>='%s';"""
+                              % (IDtitulaire, config["IDtype_cotisation"], date_debut, date_debut))
             if acces.ResultatReq():
-                return {"statut": STATUT_RIEN, "motif": "adhesion_a_venir_existante"}
+                return {"statut": STATUT_RIEN, "motif": "adhesion_deja_valide"}
 
-        if (_periode_verrouillee(acces, date_prestation)
-                or (mode_echeance and _periode_verrouillee(acces, date_debut))):
-            return dict(periode, statut=STATUT_A_VERIFIER, motif="periode_verrouillee")
+            # Aucune adhésion ne doit chevaucher la période à créer, y compris une
+            # adhésion future déjà enregistrée : la situation est laissée à vérifier.
+            acces.ExecuterReq("""SELECT IDcotisation, date_debut, date_fin FROM cotisations
+            WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut<='%s' AND date_fin>='%s'
+            ORDER BY date_debut, IDcotisation;"""
+                              % (IDtitulaire, config["IDtype_cotisation"], date_fin, date_debut))
+            chevauchements = [(ID, _en_date(debut), _en_date(fin)) for ID, debut, fin in acces.ResultatReq()]
+            if chevauchements:
+                return dict(periode, statut=STATUT_A_VERIFIER, motif="chevauchement", chevauchements=chevauchements)
+
+            # Au plus une adhésion à venir : une participation plus lointaine attend
+            # qu'une prochaine réconciliation la trouve sans adhésion à venir.
+            if date_debut > date_reference:
+                acces.ExecuterReq("""SELECT IDcotisation FROM cotisations
+                WHERE IDindividu=%d AND IDtype_cotisation=%d AND date_debut>'%s';"""
+                                  % (IDtitulaire, config["IDtype_cotisation"], date_reference))
+                if acces.ResultatReq():
+                    return {"statut": STATUT_RIEN, "motif": "adhesion_a_venir_existante"}
+
+            if (_periode_verrouillee(acces, date_prestation)
+                    or (mode_echeance and _periode_verrouillee(acces, date_debut))):
+                return dict(periode, statut=STATUT_A_VERIFIER, motif="periode_verrouillee")
 
         IDcompte_payeur, IDfamille_payeur = titulaire["IDcompte_payeur"], titulaire["IDfamille"]
 
@@ -893,16 +954,20 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
         if len(chaine_activites) > 450:
             return dict(periode, statut=STATUT_A_VERIFIER, motif="trop_activites")
 
-        label = config["label_prestation"] or u"%s - %s" % (config["nom_type"], config["nom_unite"])
+        source_unite = periode_imposee if periode_imposee is not None else config
+        IDunite_creation = source_unite["IDunite_cotisation"]
+        montant_creation = source_unite["montant"]
+        label = source_unite.get("label_prestation") or u"%s - %s" % (
+            config["nom_type"], source_unite.get("nom_unite") or config.get("nom_unite"))
         observations = u"%s Créée automatiquement le %s à partir de la participation du %s (%s %s, individu %d)." % (
-            MARQUEUR_AUTO, date_reference, date_debut, participation["source"], participation["id"], IDindividu)
+            MARQUEUR_AUTO, date_reference, date_declencheur, participation["source"], participation["id"], IDindividu)
 
         try:
             IDcotisation = acces.Inserer("cotisations", [
                 ("IDfamille", None),
                 ("IDindividu", IDtitulaire),
                 ("IDtype_cotisation", config["IDtype_cotisation"]),
-                ("IDunite_cotisation", config["IDunite_cotisation"]),
+                ("IDunite_cotisation", IDunite_creation),
                 ("date_saisie", str(date_reference)),
                 ("IDutilisateur", IDutilisateur),
                 ("date_creation_carte", None),
@@ -918,8 +983,8 @@ def CreerAdhesion(IDindividu, participation, config, date_reference=None, IDutil
                 ("date", str(date_prestation)),
                 ("categorie", "cotisation"),
                 ("label", label),
-                ("montant_initial", config["montant"]),
-                ("montant", config["montant"]),
+                ("montant_initial", montant_creation),
+                ("montant", montant_creation),
                 ("IDfamille", IDfamille_payeur),
                 ("IDindividu", IDtitulaire),
                 ("date_valeur", str(date_prestation)),

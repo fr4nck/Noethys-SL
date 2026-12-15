@@ -1,0 +1,17 @@
+Montant unitaire retenu (unite par defaut, hypothese) : 7.50
+
+Saison 2025-2026 : individus avec participation(s) non couverte(s) par categorie
+  certain                                      16  (dont avec consos deja facturees : 16)
+  probable(adhesion_expiree)                    5  (dont avec consos deja facturees : 5)
+  probable(couverture_partielle_saison)        20  (dont avec consos deja facturees : 20)
+  Manque a facturer CERTAIN (1 adhesion/individu/saison) : 16 x 7.50 = 120.00 EUR
+  Montant supplementaire PROBABLE (non certain) : 25 x 7.50 = 187.50 EUR
+
+Saison 2026-2027 : individus avec participation(s) non couverte(s) par categorie
+  ambigu(reservations_futures_seulement)      110  (dont avec consos deja facturees : 6)
+  certain                                      12  (dont avec consos deja facturees : 12)
+  probable(adhesion_expiree)                   10  (dont avec consos deja facturees : 10)
+  Manque a facturer CERTAIN (1 adhesion/individu/saison) : 12 x 7.50 = 90.00 EUR
+  Montant supplementaire PROBABLE (non certain) : 10 x 7.50 = 75.00 EUR
+
+Detail par identifiant ecrit hors depot : F:/Dev/Noethys-SL-Audit-PRIVE-2026-12-14\quantification_par_individu.tsv

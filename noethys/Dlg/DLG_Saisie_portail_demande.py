@@ -1312,7 +1312,8 @@ class Dialog(wx.Dialog):
             _(u"Solde global : %s") % self.ctrl_solde.GetSolde())
         try:
             situation = UTILS_Portail_situation.LireSituation(
-                self.track.IDfamille, getattr(self.track, "IDindividu", None))
+                self.track.IDfamille, getattr(self.track, "IDindividu", None),
+                IDaction=getattr(self.track, "IDaction", None))
         except Exception:
             # Les comptes indisponibles ne sont pas des comptes a zero.
             # Aucun refus ni nouvelle boite de dialogue.
@@ -1393,6 +1394,12 @@ class Dialog(wx.Dialog):
             self._MontantSituation(situation["total_factures"])
             if factures else _(u"Aucune facture impayée"))
 
+        demande = situation.get("adhesions_demande")
+        if demande is not None:
+            # L4 : couverture aux dates DEMANDÉES, par enfant (encadré existant).
+            self._AfficherAdhesionsDemande(demande)
+            self._RelayoutSituation()
+            return
         adhesion = situation["adhesion"]
         statut = adhesion["statut"]
         libelles = {
@@ -1422,6 +1429,41 @@ class Dialog(wx.Dialog):
             _(u"Type : %s") % nom if nom else "")
         self.situation_adhesion_type.SetToolTip(nom)
         self._RelayoutSituation()
+
+    def _AfficherAdhesionsDemande(self, demande):
+        """L4 : trois libellés existants, aucune nouvelle commande."""
+        statut = demande["statut"]
+        libelles = {
+            "conforme": _(u"Adhésion valable pour les dates demandées"),
+            "manquante": _(u"Adhésion manquante pour des dates demandées"),
+            "a_verifier": _(u"Adhésion à vérifier pour des dates demandées"),
+            # Ne pas confondre l'absence de contrôle avec une dispense d'adhésion.
+            "aucun_controle": _(u"Aucun contrôle nécessaire pour cette demande"),
+            "non_requise": _(u"Adhésion non requise pour les activités demandées"),
+            "indisponible": _(u"Adhésion : vérification indisponible"),
+        }
+        self.situation_adhesion_statut.SetLabel(libelles.get(statut, libelles["a_verifier"]))
+        self.situation_adhesion_statut.SetForegroundColour(
+            wx.Colour(20, 125, 49) if statut in ("conforme", "non_requise")
+            else wx.Colour(90, 90, 90) if statut == "aucun_controle"
+            else wx.Colour(180, 34, 34) if statut == "manquante" else wx.Colour(164, 101, 0))
+        lignes = [enfant["texte"] for enfant in demande.get("enfants", [])]
+        if statut == "aucun_controle":
+            lignes = [_(u"La demande ne contient que des suppressions de réservation.")]
+        elif statut == "non_requise":
+            lignes = [_(u"Les activités demandées n'exigent pas d'adhésion.")]
+        elif not lignes and demande.get("inexploitables"):
+            lignes = [_(u"%d ligne(s) de réservation illisible(s) : vérification manuelle nécessaire.")
+                      % demande["inexploitables"]]
+        self.situation_adhesion_dates.SetLabel(u"\n".join(lignes))
+        activites = sorted({a for enfant in demande.get("enfants", []) for a in enfant["activites"]})
+        self.situation_adhesion_type.SetLabel(
+            _(u"Activités : %s") % u", ".join(activites) if activites else "")
+        details = u"\n".join(lignes)
+        if demande.get("suppressions"):
+            details += _(u"\n%d suppression(s) : aucun contrôle nécessaire.") % demande["suppressions"]
+        self.situation_adhesion_dates.SetToolTip(details)
+        self.situation_adhesion_statut.SetToolTip(details)
 
     def OnNavigation(self, event):
         if getattr(self, "_traitement_en_cours", False):

@@ -58,10 +58,18 @@ class ListView(FastObjectListView):
         """ Récupération des données """
         if self.dateReference == None : return
         dictDonnees = UTILS_Cotisations_manquantes.GetListeCotisationsManquantes(self.dateReference, self.listeActivites, self.presents, concernes=self.concernes)
+        if UTILS_Cotisations_manquantes.DERNIERE_ERREUR :
+            # L6 : une liste vide après une panne ne doit pas passer pour « aucune cotisation manquante ».
+            wx.MessageBox(_(u"Vérification des adhésions impossible : %s") % UTILS_Cotisations_manquantes.DERNIERE_ERREUR,
+                          _(u"Cotisations manquantes"), wx.OK | wx.ICON_ERROR)
 
         listeListeView = []
         for IDfamille, dictTemp in dictDonnees.items() :
-            item = (IDfamille, dictTemp["titulaires"], dictTemp["cotisations"])
+            texte = dictTemp["cotisations"]
+            if dictTemp.get("integrite") :
+                # L6 : anomalies d'intégrité identifiées à part (rien n'est réparé).
+                texte = u" ; ".join([t for t in (texte, _(u"À vérifier (intégrité) : %s") % u", ".join(dictTemp["integrite"])) if t])
+            item = (IDfamille, dictTemp["titulaires"], texte)
             valide = True
             if valide == True :
                 track = Track(item)

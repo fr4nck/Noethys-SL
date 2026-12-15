@@ -261,11 +261,9 @@ class CTRL(wx.TreeCtrl):
                     niveau1 = niveauParent
                 
                 # Niveau 2 : Nom des cotisations
-                for IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide in valeurs :
-                    if typeCotisation == "famille" or self.IDindividu != None :
-                        label = nomCotisation
-                    else:
-                        label = _(u"%s de %s") % (nomCotisation, prenom)
+                for IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide, label in valeurs :
+                    # L6 : libellé du moteur commun (précision : expirée le,
+                    # expire le, participations non couvertes, intégrité).
                     niveau2 = self.AppendItem(niveau1, label)
                     data = {"type":"cotisation", "IDtype_cotisation":IDtype_cotisation, "IDindividu":IDindividu, "IDfamille":IDfamille, "valide":valide}
                     if 'phoenix' in wx.PlatformInfo:
@@ -871,141 +869,48 @@ class CTRL(wx.TreeCtrl):
 
 
     def GetCotisations(self):
-        """ Vérifie si l'individu ou la famille doit fournir une ou plusieurs cotisations """
-        # Récupération des données
+        """ Vérifie si l'individu ou la famille doit fournir une ou plusieurs cotisations.
+
+        Noethys-SL L6 : moteur commun (UTILS_Adhesions_couverture), comme la
+        liste native, la facturation et Connecthys. L'adhésion individuelle
+        d'un enfant ne couvre plus ses frères et soeurs ; une adhésion qui
+        expire bientôt reste 'attention' (jamais manquante) ; anomalies
+        historiques du périmètre de contrôle et anomalies d'intégrité
+        affichées à part. Lecture seule, sur la connexion de la fiche.
+        """
+        from Utils import UTILS_Adhesions, UTILS_Adhesions_couverture as C
+        from Utils import UTILS_Cotisations_manquantes
         self.listeCotisationsObligatoires = []
         self.dictItems = {}
-        
-        # Création des conditions
-        condition = ""
-        # Si pour fiche FAMILLE :
-        if self.IDfamille != None :
-            condition = "AND inscriptions.IDfamille=%d " % self.IDfamille
-        # Si pour fiche INDIVIDU
-        if self.IDindividu != None :
-            condition = "AND inscriptions.IDindividu=%d " % self.IDindividu
-        
-        
-        # Récupération des cotisations à fournir pour la famille ou l'individu
-        req = """
-        SELECT 
-        inscriptions.IDfamille, cotisations_activites.IDactivite, cotisations_activites.IDtype_cotisation, types_cotisations.nom, types_cotisations.type, individus.prenom, individus.IDindividu
-        FROM cotisations_activites 
-        LEFT JOIN types_cotisations ON types_cotisations.IDtype_cotisation = cotisations_activites.IDtype_cotisation
-        LEFT JOIN inscriptions ON inscriptions.IDactivite = cotisations_activites.IDactivite
-        LEFT JOIN individus ON individus.IDindividu = inscriptions.IDindividu
-        LEFT JOIN activites ON activites.IDactivite = inscriptions.IDactivite
-        WHERE inscriptions.statut='ok' AND (inscriptions.date_desinscription IS NULL OR inscriptions.date_desinscription>='%s') AND types_cotisations.IDtype_cotisation IS NOT NULL %s AND activites.date_fin>='%s'
-        GROUP BY inscriptions.IDfamille, cotisations_activites.IDtype_cotisation, individus.IDindividu, cotisations_activites.IDactivite;
-        """ % (datetime.date.today(), condition, datetime.date.today())
-        self.DB.ExecuterReq(req)
-        listeCotisationsObligatoiresTemp = self.DB.ResultatReq()
+        lire = lambda req: UTILS_Adhesions._lire_sur_connexion(self.DB, req)
+        try :
+            if self.IDindividu != None :
+                situation = C.SituationAdhesionsInscrits(datetime.date.today(), individus=[self.IDindividu], lire=lire)
+            else :
+                situation = C.SituationAdhesionsInscrits(datetime.date.today(), familles=[self.IDfamille], lire=lire)
+        except Exception as erreur :
+            # Jamais bloquant pour l'ouverture de la fiche, mais jamais silencieux.
+            label = _(u"Vérification des adhésions indisponible : %s") % erreur
+            return {None : [(None, None, label, "erreur", None, None, "attention", label)]}, 1, 0
+        entrees = UTILS_Cotisations_manquantes.Entrees(situation)
 
-        dictCotisationObligatoires = {}
-        for IDfamille, IDactivite, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu in listeCotisationsObligatoiresTemp :
-            if (IDactivite in dictCotisationObligatoires) == False :
-                dictCotisationObligatoires[IDactivite] = []
-            dictCotisationObligatoires[IDactivite].append((IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu))
-        
-        # Récupération des pièces de la famille
-        dateDuJour = datetime.date.today()
-        
-        if self.IDindividu != None :
-            # Pour un individu
-            if self.dictFamillesRattachees != None :
-                listeIDfamille = []
-                for IDfamille, dictFamille in self.dictFamillesRattachees.items() :
-                    if dictFamille["IDcategorie"] in (1, 2) :
-                        listeIDfamille.append(IDfamille)
-                if len(listeIDfamille) == 0 : conditionIDfamille = "()"
-                if len(listeIDfamille) == 1 : conditionIDfamille = "(%d)" % listeIDfamille[0]
-                else : conditionIDfamille = str(tuple(listeIDfamille))
-            else:
-                conditionIDfamille = "()"
-            req = """
-            SELECT IDcotisation, cotisations.IDtype_cotisation, IDindividu, IDfamille, date_debut, date_fin, type
-            FROM cotisations 
-            LEFT JOIN types_cotisations ON types_cotisations.IDtype_cotisation = cotisations.IDtype_cotisation
-            WHERE date_debut <= '%s' AND date_fin >= '%s'
-            AND (IDindividu=%d OR (IDfamille IN %s AND IDindividu IS NULL))
-            ORDER BY date_fin
-            ;""" % (str(dateDuJour), str(dateDuJour), self.IDindividu, conditionIDfamille)
-        else:
-            # Pour une famille
-            req = """
-            SELECT IDindividu, IDcategorie
-            FROM rattachements 
-            WHERE IDfamille=%d AND IDcategorie IN (1, 2);
-            """ % self.IDfamille
-            self.DB.ExecuterReq(req)
-            listeDonnees = self.DB.ResultatReq()
-            listeIDindividus = []
-            for IDindividu, IDcategorie in listeDonnees :
-                if IDindividu not in listeIDindividus :
-                    listeIDindividus.append(IDindividu) 
-            if len(listeIDindividus) == 0 : conditionIndividus = "()"
-            if len(listeIDindividus) == 1 : conditionIndividus = "(%d)" % listeIDindividus[0]
-            else : conditionIndividus = str(tuple(listeIDindividus))
-            req = """
-            SELECT IDcotisation, cotisations.IDtype_cotisation, IDindividu, IDfamille, date_debut, date_fin, type
-            FROM cotisations 
-            LEFT JOIN types_cotisations ON types_cotisations.IDtype_cotisation = cotisations.IDtype_cotisation
-            WHERE date_debut <= '%s' AND date_fin >= '%s'
-            AND (IDfamille=%s OR (IDindividu IN %s AND IDfamille IS NULL))
-            ORDER BY date_fin
-            """ % (str(dateDuJour), str(dateDuJour), self.IDfamille, conditionIndividus)
-        
-        self.DB.ExecuterReq(req)
-        listeCotisationsFournies = self.DB.ResultatReq()
-        
-        dictCotisationsFournies = {}
-        for IDcotisation, IDtype_cotisation, IDindividu, IDfamille, date_debut, date_fin, typeCotisation in listeCotisationsFournies :
-            # Pour les cotisations familiales :
-            if typeCotisation == "famille" : IDindividu = None
-            
-            date_debut = DateEngEnDateDD(date_debut)
-            date_fin = DateEngEnDateDD(date_fin)
-            dictCotisationsFournies[ (IDfamille, IDtype_cotisation, IDindividu) ] = (date_debut, date_fin)
-        
-        # Comparaison de la liste des cotisations à fournir et la liste des cotisations fournies
         dictDonnees = {}
-        for IDactivite, listeCotisationsActivite in dictCotisationObligatoires.items() :
-            activiteValide = False
-            
-            listeTemp = []
-            for IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu in listeCotisationsActivite :
-                
-                # Pour les cotisations familiales :
-                if typeCotisation == "famille" : 
-                    IDindividu = None
-                else:
-                    # Pour les cotisations qui sont indépendantes de la famille
-                    IDfamille = None
-                
-                # Mémorise pour la fenêtre de saisie d'une cotisation
-                self.listeCotisationsObligatoires.append((IDfamille, IDtype_cotisation, IDindividu))
-                
-                if (IDfamille, IDtype_cotisation, IDindividu) in dictCotisationsFournies :
-                    date_debut, date_fin = dictCotisationsFournies[(IDfamille, IDtype_cotisation, IDindividu)]
-                    nbreJoursRestants = (date_fin - datetime.date.today()).days
-                    if nbreJoursRestants > 15 :
-                        valide = "ok"
-                    else:
-                        valide = "attention"
-                else:
-                    valide = "pasok"
-                
-                if valide == "ok" :
-                    activiteValide = True
-                    
-                if valide == "attention" or valide == "pasok" :
-                    listeTemp.append((IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide))
-                
-            # Mémorisation
-            if activiteValide == False :
-                for IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide in listeTemp :
-                    dictDonnees[(IDfamille, IDtype_cotisation, IDindividu)] = (IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide)
-        
+        for (IDfamille, IDtype_cotisation, IDindividu), valeurs in entrees.items() :
+            typeCotisation = valeurs[3]
+            # Clé historique : cotisation familiale -> (famille, type, None) ;
+            # cotisation individuelle -> (None, type, individu).
+            cle = (IDfamille if typeCotisation == "famille" else None, IDtype_cotisation, IDindividu)
+            # Mémorise pour la fenêtre de saisie d'une cotisation
+            if cle not in self.listeCotisationsObligatoires :
+                self.listeCotisationsObligatoires.append(cle)
+            valide, label = valeurs[6], valeurs[7]
+            if valide in ("attention", "pasok") :
+                dictDonnees[cle] = (cle[0], IDtype_cotisation, valeurs[2], typeCotisation, valeurs[4], IDindividu, valide, label)
+        # Anomalies d'intégrité : identifiées à part, jamais réparées.
+        for IDfamille, labels in UTILS_Cotisations_manquantes.LibellesIntegrite(situation).items() :
+            for label in labels :
+                dictDonnees[("integrite", label)] = (None, None, label, "integrite", None, None, "attention", label)
+
         # Répartition par famille
         dictCotisations = {}
         nbreFamilles = 0
@@ -1014,10 +919,10 @@ class CTRL(wx.TreeCtrl):
             IDfamille = valeurs[0]
             if (IDfamille in dictCotisations) == False :
                 dictCotisations[IDfamille] = []
-                if IDfamille != None : 
+                if IDfamille != None :
                     nbreFamilles += 1
             dictCotisations[IDfamille].append(valeurs)
-            dictCotisations[IDfamille].sort()
+            dictCotisations[IDfamille].sort(key=lambda v: (v[7] or u""))
 
         return dictCotisations, nbreCotisations, nbreFamilles
 

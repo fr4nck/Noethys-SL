@@ -1,0 +1,31 @@
+== Etat de la copie au 14/12/2026 ==
+ALSH septembre (lot 152)                      | ref 2026-10-01 | fenetre 2026-09-01..2026-09-30 | activites controlees [1, 68] | propositions 7 | a_verifier 3 (titulaires 3) {'premiere_participation_anterieure': 3}
+EMS 2026-2027 (lot 153)                       | ref 2026-10-15 | fenetre 2026-09-01..2026-10-15 | activites controlees [58] | propositions 1 | a_verifier 5 (titulaires 5) {'premiere_participation_anterieure': 5}
+Sport sante (lot 154)                         | ref 2026-10-15 | fenetre 2026-09-01..2026-10-15 | activites controlees [69, 70, 71] | propositions 7 | a_verifier 0 (titulaires 0) {}
+ALSH octobre (lot 156)                        | ref 2026-11-05 | fenetre 2026-10-01..2026-10-31 | activites controlees [1, 68] | propositions 2 | a_verifier 16 (titulaires 16) {'premiere_participation_anterieure': 16}
+ALSH novembre (lot 157)                       | ref 2026-12-01 | fenetre 2026-11-01..2026-11-30 | activites controlees [1, 68] | propositions 0 | a_verifier 9 (titulaires 9) {'premiere_participation_anterieure': 9}
+HYPO ALSH decembre lance le 31/12             | ref 2026-12-31 | fenetre 2026-12-01..2026-12-31 | activites controlees [1, 68] | propositions 1 | a_verifier 8 (titulaires 8) {'premiere_participation_anterieure': 8}
+HYPO ALSH decembre lance le 05/01/2027        | ref 2027-01-05 | fenetre 2026-12-01..2026-12-31 | activites controlees [1, 68] | propositions 1 | a_verifier 8 (titulaires 8) {'premiere_participation_anterieure': 8}
+HYPO ALSH sept->nov en un seul lot (01/12)    | ref 2026-12-01 | fenetre 2026-09-01..2026-11-30 | activites controlees [1, 68] | propositions 9 | a_verifier 10 (titulaires 10) {'premiere_participation_anterieure': 10}
+
+== Etat reconstitue a la date de chaque lot (date_saisie <= date du lot) ==
+ALSH septembre (lot 152)                      | ref 2026-10-01 | fenetre 2026-09-01..2026-09-30 | activites controlees [1, 68] | propositions 7 | a_verifier 3 (titulaires 3) {'premiere_participation_anterieure': 3}
+EMS 2026-2027 (lot 153)                       | ref 2026-10-15 | fenetre 2026-09-01..2026-10-15 | activites controlees [58] | propositions 1 | a_verifier 5 (titulaires 5) {'premiere_participation_anterieure': 5}
+Sport sante (lot 154)                         | ref 2026-10-15 | fenetre 2026-09-01..2026-10-15 | activites controlees [69, 70, 71] | propositions 8 | a_verifier 0 (titulaires 0) {}
+ALSH octobre (lot 156)                        | ref 2026-11-05 | fenetre 2026-10-01..2026-10-31 | activites controlees [1, 68] | propositions 2 | a_verifier 16 (titulaires 16) {'premiere_participation_anterieure': 16}
+ALSH novembre (lot 157)                       | ref 2026-12-01 | fenetre 2026-11-01..2026-11-30 | activites controlees [1, 68] | propositions 0 | a_verifier 9 (titulaires 9) {'premiere_participation_anterieure': 9}
+HYPO ALSH decembre lance le 31/12             | ref 2026-12-31 | fenetre 2026-12-01..2026-12-31 | activites controlees [1, 68] | propositions 1 | a_verifier 8 (titulaires 8) {'premiere_participation_anterieure': 8}
+HYPO ALSH decembre lance le 05/01/2027        | ref 2027-01-05 | fenetre 2026-12-01..2026-12-31 | activites controlees [1, 68] | propositions 1 | a_verifier 8 (titulaires 8) {'premiere_participation_anterieure': 8}
+HYPO ALSH sept->nov en un seul lot (01/12)    | ref 2026-12-01 | fenetre 2026-09-01..2026-11-30 | activites controlees [1, 68] | propositions 9 | a_verifier 10 (titulaires 10) {'premiere_participation_anterieure': 10}
+
+== Moteur des versions publiees anterieures (etat actuel de la copie) ==
+ALSH septembre (lot 152)                      | noethys-sl-0.1.0-rc.10.55 | propositions 7 | a_verifier 21 {'premiere_participation_anterieure': 21}
+EMS 2026-2027 (lot 153)                       | noethys-sl-0.1.0-rc.10.55 | propositions 1 | a_verifier 8 {'premiere_participation_anterieure': 8}
+Sport sante (lot 154)                         | noethys-sl-0.1.0-rc.10.55 | propositions 7 | a_verifier 7 {'premiere_participation_anterieure': 7}
+ALSH octobre (lot 156)                        | noethys-sl-0.1.0-rc.10.55 | propositions 2 | a_verifier 44 {'premiere_participation_anterieure': 44}
+ALSH novembre (lot 157)                       | noethys-sl-0.1.0-rc.10.55 | propositions 0 | a_verifier 24 {'premiere_participation_anterieure': 24}
+ALSH septembre (lot 152)                      | noethys-sl-0.1.0-rc.11 | propositions 7 | a_verifier 21 {'premiere_participation_anterieure': 21}
+EMS 2026-2027 (lot 153)                       | noethys-sl-0.1.0-rc.11 | propositions 1 | a_verifier 8 {'premiere_participation_anterieure': 8}
+Sport sante (lot 154)                         | noethys-sl-0.1.0-rc.11 | propositions 7 | a_verifier 7 {'premiere_participation_anterieure': 7}
+ALSH octobre (lot 156)                        | noethys-sl-0.1.0-rc.11 | propositions 2 | a_verifier 44 {'premiere_participation_anterieure': 44}
+ALSH novembre (lot 157)                       | noethys-sl-0.1.0-rc.11 | propositions 0 | a_verifier 24 {'premiere_participation_anterieure': 24}

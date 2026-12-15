@@ -127,8 +127,9 @@ class SelectionInterfaceTests(unittest.TestCase):
             appels["executions"].append(kw)
             return [{"statut": "cree"} for _ in kw["selection_titulaires"]]
 
+        from Utils import UTILS_Adhesions_echeances as reel
         echeances = types.SimpleNamespace(
-            Proposer=proposer, Executer=executer,
+            Proposer=proposer, Executer=executer, TexteAnomalies=reel.TexteAnomalies,
             Empreinte=lambda vals: tuple(sorted(x["IDtitulaire"] for x in vals)),
         )
         adhesions = types.SimpleNamespace(

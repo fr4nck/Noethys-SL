@@ -14,6 +14,7 @@ from Utils import UTILS_Adaptations
 from Utils.UTILS_Traduction import _
 import wx
 from Ctrl import CTRL_Bouton_image
+from Ctrl import CTRL_Saisie_date
 import datetime
 import GestionDB
 
@@ -80,6 +81,10 @@ class Dialog(wx.Dialog):
             _(u"Participations constatées uniquement"),
         ])
         self.ctrl_mode_adhesion.SetSelection(0)
+        # Noethys-SL L2 : point de départ du contrôle des adhésions manquantes
+        # (facultatif ; ne glisse jamais automatiquement).
+        self.label_debut_controle = wx.StaticText(self, -1, _(u"Contrôler les adhésions depuis le :"))
+        self.ctrl_debut_controle = CTRL_Saisie_date.Date2(self)
 
         self.bouton_aide = CTRL_Bouton_image.CTRL(self, texte=_(u"Aide"), cheminImage="Images/32x32/Aide.png")
         self.bouton_ok = CTRL_Bouton_image.CTRL(self, texte=_(u"Ok"), cheminImage="Images/32x32/Valider.png")
@@ -121,6 +126,11 @@ class Dialog(wx.Dialog):
         self.ctrl_mode_adhesion.SetToolTip(wx.ToolTip(
             _(u"Les inscriptions peuvent enrichir une adhésion existante. "
               u"Elles ne déclenchent pas la création d'une prestation financière.")))
+        self.ctrl_debut_controle.SetToolTip(wx.ToolTip(
+            _(u"Date à partir de laquelle la facturation signale les participations sans adhésion "
+              u"valable, jusqu'à leur régularisation. Cette date n'avance jamais automatiquement.\n"
+              u"Laissée vide : contrôle depuis le début de la période de l'unité de cotisation "
+              u"contenant le début du lot facturé (à défaut, le 1er janvier de son année).")))
         self.SetMinSize((650, 590))
 
     def __do_layout(self):
@@ -163,8 +173,8 @@ class Dialog(wx.Dialog):
         grid_sizer_options.Add(self.label_mode_adhesion, 0, wx.ALIGN_RIGHT|wx.ALIGN_CENTER_VERTICAL, 0)
         grid_sizer_options.Add(self.ctrl_mode_adhesion, 1, wx.EXPAND, 0)
         grid_sizer_options.Add((5, 5), 0, 0, 0)
-        grid_sizer_options.Add((5, 5), 0, 0, 0)
-        grid_sizer_options.Add((5, 5), 0, 0, 0)
+        grid_sizer_options.Add(self.label_debut_controle, 0, wx.ALIGN_RIGHT|wx.ALIGN_CENTER_VERTICAL, 0)
+        grid_sizer_options.Add(self.ctrl_debut_controle, 0, 0, 0)
         grid_sizer_options.AddGrowableCol(1)
         grid_sizer_options.AddGrowableCol(4)
         staticbox_options.Add(grid_sizer_options, 1, wx.ALL|wx.EXPAND, 10)
@@ -189,6 +199,8 @@ class Dialog(wx.Dialog):
         # Les règles automatiques visent les adhésions individuelles
         # (les cotisations familiales restent entièrement manuelles).
         self.ctrl_mode_adhesion.Enable(self.ctrl_type.GetSelection() == 1)
+        if getattr(self, "ctrl_debut_controle", None) is not None:
+            self.ctrl_debut_controle.Enable(self.ctrl_type.GetSelection() == 1)
 
     def Importation(self):
         """ Importation des donnees de la base """
@@ -230,6 +242,13 @@ class Dialog(wx.Dialog):
             else:
                 self.ctrl_mode_adhesion.SetSelection(
                     0 if mode == UTILS_Adhesions.MODE_ASSOCIATION_INSCRIPTIONS else 1)
+            from Utils import UTILS_Adhesions_couverture as couverture
+            lignes = self._Lire(DB, "SELECT parametre FROM parametres WHERE categorie=? AND nom=?",
+                                [couverture.CATEGORIE_DEBUT_CONTROLE,
+                                 couverture.NomParametreDebutControle(self.IDtype_cotisation)])
+            ctrl_debut = getattr(self, "ctrl_debut_controle", None)
+            if ctrl_debut is not None and len(lignes) == 1 and lignes[0][0]:
+                ctrl_debut.SetDate(lignes[0][0])
 
         # Importation des unités de pièces
         req = """SELECT IDunite_cotisation, date_debut, date_fin, 
@@ -330,7 +349,33 @@ class Dialog(wx.Dialog):
             self._Lire(DB, "SELECT IDparametre, parametre FROM parametres WHERE categorie=? AND nom=? "
                            "ORDER BY IDparametre",
                        [UTILS_Adhesions.CATEGORIE_MODE_ASSOCIATION, "type_%d" % int(IDtype_cotisation)]),
+            self._Lire(DB, "SELECT IDparametre, parametre FROM parametres WHERE categorie=? AND nom=? "
+                           "ORDER BY IDparametre",
+                       ["noethys_sl_adhesions_controle", "type_%d_debut" % int(IDtype_cotisation)]),
         ))
+
+    def _EcrireDebutControle(self, DB, IDtype_cotisation, date_debut):
+        """ Date de départ du contrôle (ou aucune), dans la transaction en
+        cours. Une seule ligne au plus ; vide = suppression (comportement
+        par défaut documenté). """
+        from Utils import UTILS_Adhesions_couverture as couverture
+        categorie = couverture.CATEGORIE_DEBUT_CONTROLE
+        nom = couverture.NomParametreDebutControle(IDtype_cotisation)
+        lignes = self._Lire(DB, "SELECT IDparametre, parametre FROM parametres WHERE categorie=? AND nom=? "
+                                "ORDER BY IDparametre", [categorie, nom])
+        valeur = str(date_debut) if date_debut is not None else None
+        if valeur is None:
+            for IDparametre, _v in lignes:
+                self._Ecrire(DB, "DELETE FROM parametres WHERE IDparametre=?", [IDparametre])
+            return
+        if not lignes:
+            self._Ecrire(DB, "INSERT INTO parametres (categorie, nom, parametre) VALUES (?, ?, ?)",
+                         [categorie, nom, valeur])
+            return
+        for IDparametre, _v in lignes[1:]:
+            self._Ecrire(DB, "DELETE FROM parametres WHERE IDparametre=?", [IDparametre])
+        if lignes[0][1] != valeur:
+            self._Ecrire(DB, "UPDATE parametres SET parametre=? WHERE IDparametre=?", [valeur, lignes[0][0]])
 
     def _EcrireMode(self, DB, IDtype_cotisation, mode, reparer):
         """ Mode d'association écrit dans la transaction en cours, pour ce
@@ -413,6 +458,19 @@ class Dialog(wx.Dialog):
         
         code_comptable = self.ctrl_code_comptable.GetValue() 
         code_produit_local = self.ctrl_code_produit_local.GetValue()
+
+        # Date de départ du contrôle : facultative, jamais devinée.
+        ctrl_debut = getattr(self, "ctrl_debut_controle", None)
+        gerer_debut = ctrl_debut is not None and type == "individu"
+        debut_controle = None
+        if gerer_debut :
+            if ctrl_debut.FonctionValiderDate() == False :
+                dlg = wx.MessageDialog(self, _(u"La date de départ du contrôle des adhésions n'est pas valide !"),
+                                       _(u"Erreur de saisie"), wx.OK | wx.ICON_EXCLAMATION)
+                dlg.ShowModal()
+                dlg.Destroy()
+                return False
+            debut_controle = ctrl_debut.GetDate()
 
         mode = None
         if type == "individu":
@@ -499,6 +557,8 @@ class Dialog(wx.Dialog):
                 # Mode d'association (types individuels), dans la même transaction.
                 if mode != None :
                     self._EcrireMode(DB, IDtype_cotisation, mode, reparerMode)
+                if gerer_debut :
+                    self._EcrireDebutControle(DB, IDtype_cotisation, debut_controle)
                 signature = self._Signature(DB, IDtype_cotisation)
             except Exception as err:
                 if self._Annuler(DB) :

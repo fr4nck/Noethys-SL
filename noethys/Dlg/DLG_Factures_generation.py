@@ -138,8 +138,12 @@ class Dialog(wx.Dialog):
         """
         self._controle_cotisations = None
         params = self.dictParametres
-        if "cotisation" not in params.get("prestations", []):
-            return True
+        # L2 : le contrôle des adhésions s'exécute TOUJOURS ; sans la case
+        # « Cotisations », il signale sans jamais créer de cotisation.
+        cotisations_cochees = "cotisation" in params.get("prestations", [])
+        # L5 : aucune ancienne cotisation non facturée n'est intégrée sans
+        # nouveau choix explicite (pas de reprise d'un choix précédent).
+        params["cotisations_incluses"] = []
         from Utils import UTILS_Adhesions_echeances as echeances
         from Utils import UTILS_Identification
         date_debut = params.get("date_anterieure") or params["date_debut"]
@@ -183,27 +187,52 @@ class Dialog(wx.Dialog):
             }
             return True
 
-        if propo["a_verifier"]:
-            message = _(
-                u"%d situation(s) de cotisation nécessitent un examen manuel "
-                u"(dates, chevauchements ou payeur).\n"
-                u"Elles ne seront PAS créées automatiquement.\n\n"
-                u"Vous pouvez poursuivre pour les autres cotisations, "
-                u"ou revenir aux paramètres.\n"
-                u"Continuer la préparation ?") % len(propo["a_verifier"])
+        # L2 : liste nominative (personne, activités, période non couverte,
+        # motif), une ligne par personne. Jamais bloquant : la décision de
+        # poursuivre est tracée après l'émission (TracerDecisionsAdhesions).
+        texte, synthese = echeances.TexteAnomalies(propo)
+        if texte:
+            if cotisations_cochees:
+                consigne = _(u"Les adhésions à créer vous seront proposées ensuite ; "
+                             u"les autres situations doivent être régularisées manuellement.")
+            else:
+                consigne = _(u"La case « Cotisations » est décochée : aucune adhésion "
+                             u"ne sera créée ni facturée dans ce lot.")
+            message = texte + u"\n\n" + consigne + u"\n\n" + _(
+                u"Oui : poursuivre la facturation ; cette décision sera enregistrée "
+                u"dans l'historique des personnes concernées.\n"
+                u"Non : revenir aux paramètres.")
             if wx.MessageBox(
-                    message, _(u"Cotisations à vérifier"),
+                    message, _(u"Adhésions à régulariser"),
                     wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) != wx.YES:
                 return False
 
+        if not cotisations_cochees:
+            self._controle_cotisations = {
+                "statut": "detection", "perimetre": perimetre,
+                "date_reference": datetime.date.today(),
+                "propositions": [], "a_verifier": propo.get("a_verifier", []),
+                "synthese": synthese, "refusees": [],
+                # L7 : indicateur de la liste de facturation (aucune relecture).
+                "financier": propo.get("financier", []), "noms": propo.get("noms", {}),
+            }
+            return True
+
         selection_titulaires = set()
-        if propo["propositions"]:
+        selection_propositions = set()
+        mode_periodes = any(p.get("periode") for p in propo["propositions"])
+        # L5 : cotisations antérieures non facturées intégrables sur choix
+        # explicite (jamais en période verrouillée), décochées par défaut.
+        integrables = [c for c in propo.get("cotisations_anterieures", []) or [] if not c["verrouillee"]]
+        cotisations_retenues = []
+        if propo["propositions"] or integrables:
             # Les noms sont lus uniquement pour l'affichage local de la
             # decision. Aucune liste nominative n'est journalisee/exportee.
             noms = {}
             try:
                 from Utils import UTILS_Adhesions as adhesions
-                ids = sorted({int(p["IDtitulaire"]) for p in propo["propositions"]})
+                ids = sorted({int(p["IDtitulaire"]) for p in propo["propositions"]}
+                             | {int(c["IDindividu"]) for c in integrables if c["IDindividu"]})
                 lignes = adhesions._lire(
                     "SELECT IDindividu, nom, prenom FROM individus "
                     "WHERE IDindividu IN %s;" % adhesions._liste_sql(ids))
@@ -227,13 +256,31 @@ class Dialog(wx.Dialog):
                 return False
 
             labels = []
-            for p in propo["propositions"]:
+            preselection = []
+            categories = {"anterieure": _(u"période passée, à valider"),
+                          "anticipee": _(u"facturation anticipée, à valider")}
+            for index, p in enumerate(propo["propositions"]):
                 titulaire = int(p["IDtitulaire"])
                 nom = noms.get(titulaire, u"Titulaire n°%d" % titulaire)
-                labels.append(
-                    u"%s — %.2f € — depuis le %s" % (
-                        nom, float(p["montant"]),
-                        p["date_debut"].strftime("%d/%m/%Y")))
+                if p.get("periode"):
+                    libelle = u"%s — %.2f € — %s, du %s au %s" % (
+                        nom, float(p["montant"]), p.get("nom_unite") or u"",
+                        p["date_debut"].strftime("%d/%m/%Y"), p["date_fin"].strftime("%d/%m/%Y"))
+                    if p.get("categorie") in categories:
+                        libelle += u" — [%s]" % categories[p["categorie"]]
+                else:
+                    libelle = u"%s — %.2f € — depuis le %s" % (
+                        nom, float(p["montant"]), p["date_debut"].strftime("%d/%m/%Y"))
+                labels.append(libelle)
+                # Seules les périodes courantes sont cochées par défaut ;
+                # passé et anticipation exigent un choix explicite.
+                if p.get("categorie") in (None, "courante"):
+                    preselection.append(index)
+            for c in integrables:
+                nom = noms.get(int(c["IDindividu"]), u"") if c["IDindividu"] else _(u"Famille n°%s") % c["IDfamille"]
+                labels.append(u"%s — %.2f € — %s du %s — [cotisation antérieure non facturée, à valider]" % (
+                    nom, float(c["montant"] or 0.0), c["label"] or _(u"Cotisation"),
+                    c["date"].strftime("%d/%m/%Y")))
             texte = _(
                 u"Cochez uniquement les cotisations que vous souhaitez créer "
                 u"et facturer. Décochez les personnes dispensées ou dont la "
@@ -245,22 +292,32 @@ class Dialog(wx.Dialog):
                 self, texte, _(u"Choix des cotisations à créer"), labels)
             try:
                 # Choix initial habituel, librement modifiable.
-                dlg.SetSelections(list(range(len(labels))))
+                dlg.SetSelections(preselection)
                 if dlg.ShowModal() != wx.ID_OK:
                     return False
                 indices = [int(x) for x in dlg.GetSelections()]
             finally:
                 dlg.Destroy()
+            nb_propositions = len(propo["propositions"])
+            cotisations_retenues = [integrables[index - nb_propositions] for index in indices
+                                    if index >= nb_propositions]
+            indices = [index for index in indices if index < nb_propositions]
             selection_titulaires = {
                 int(propo["propositions"][index]["IDtitulaire"])
                 for index in indices
             }
+            if mode_periodes:
+                selection_propositions = {
+                    echeances.CleProposition(propo["propositions"][index]) for index in indices}
 
             if selection_titulaires:
                 try:
+                    options = {}
+                    if mode_periodes:
+                        options["selection_propositions"] = selection_propositions
                     reponses = echeances.Executer(
                         propo, confirmation=True,
-                        selection_titulaires=selection_titulaires,
+                        selection_titulaires=selection_titulaires, **options,
                         liste_activites=params["listeActivites"],
                         IDcompte_payeur=params["IDcompte_payeur"],
                         IDutilisateur=UTILS_Identification.GetIDutilisateur())
@@ -272,7 +329,8 @@ class Dialog(wx.Dialog):
                     return False
                 erreurs = [r for r in reponses
                            if r.get("statut") not in ("cree", "rien_a_faire")]
-                if erreurs or len(reponses) != len(selection_titulaires):
+                attendues = len(selection_propositions) if mode_periodes else len(selection_titulaires)
+                if erreurs or len(reponses) != attendues:
                     wx.MessageBox(
                         _(u"Certaines cotisations n'ont pas pu être créées. "
                           u"Des écritures précédentes peuvent exister. "
@@ -297,13 +355,64 @@ class Dialog(wx.Dialog):
                       u"Revenez aux paramètres ; aucune facture n'a été émise.\n\n%s") % err,
                     _(u"Contrôle incomplet"), wx.OK | wx.ICON_ERROR, self)
                 return False
+        refusees = sorted({int(p["IDtitulaire"]) for p in propo["propositions"]
+                           if (echeances.CleProposition(p) not in selection_propositions if mode_periodes
+                               else int(p["IDtitulaire"]) not in selection_titulaires)})
+        params["cotisations_incluses"] = sorted(int(c["IDprestation"]) for c in cotisations_retenues)
         self._controle_cotisations = {
             "statut": "verifie", "perimetre": perimetre,
             "date_reference": datetime.date.today(),
             "propositions": apres["propositions"],
             "a_verifier": apres["a_verifier"],
+            # L7 : après création, la synthèse est celle de la relecture : une
+            # adhésion créée dans ce lot n'est plus « à régulariser ».
+            "synthese": synthese if apres is propo else echeances.TexteAnomalies(apres)[1],
+            "refusees": refusees,
+            "cotisations_incluses": cotisations_retenues,
+            "financier": apres.get("financier", []), "noms": apres.get("noms", {}),
         }
         return True
+
+    def TracerDecisionsAdhesions(self, IDlot, comptes_payeurs):
+        """L2 : une ligne d'historique (catégorie 42) par personne dont
+        l'adhésion reste à régulariser dans les factures émises. Aucune
+        modification d'adhésion, de prestation ni de facture."""
+        controle = getattr(self, "_controle_cotisations", None) or {}
+        synthese = controle.get("synthese") or []
+        refusees = set(int(x) for x in (controle.get("refusees") or []))
+        payeurs = set(int(p) for p in comptes_payeurs)
+        actions = []
+        for e in synthese:
+            if e["comptes_payeurs"] and not (set(e["comptes_payeurs"]) & payeurs):
+                continue
+            suffixe = (_(u" ; proposition d'adhésion non retenue")
+                       if e["IDtitulaire"] in refusees else u"")
+            familles = sorted(e.get("familles") or [])
+            actions.append({
+                "IDcategorie": 42,
+                "IDindividu": e["IDtitulaire"],
+                "IDfamille": familles[0] if familles else None,
+                "IDdonnee": IDlot,
+                "action": _(u"Factures émises (lot %s) malgré une adhésion à régulariser : %s%s")
+                % (IDlot if IDlot is not None else u"-", e["texte"], suffixe),
+            })
+        for c in controle.get("cotisations_incluses") or []:
+            if c["IDcompte_payeur"] is not None and int(c["IDcompte_payeur"]) not in payeurs:
+                continue
+            actions.append({
+                "IDcategorie": 43,
+                "IDindividu": c["IDindividu"],
+                "IDfamille": c["IDfamille"],
+                "IDdonnee": c["IDprestation"],
+                "action": _(u"Cotisation antérieure non facturée intégrée sur décision explicite au lot %s : "
+                            u"« %s » du %s (%.2f €)") % (
+                    IDlot if IDlot is not None else u"-", c["label"] or u"", c["date"].strftime("%d/%m/%Y"),
+                    float(c["montant"] or 0.0)),
+            })
+        if actions:
+            from Utils import UTILS_Historique
+            UTILS_Historique.InsertActions(actions)
+        return len(actions)
 
     def VerifierCotisationsAvantEmission(self, comptes_payeurs):
         """Stoppe une emission si le controle a change depuis l'apercu.

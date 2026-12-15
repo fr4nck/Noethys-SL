@@ -1141,7 +1141,8 @@ class Synchro():
         # Création des cotisations manquantes
         self.Pulse_gauge()
 
-        dictCotisations = UTILS_Cotisations_manquantes.GetListeCotisationsManquantes(dateReference=datetime.date.today(), concernes=True)
+        # L7 : liste publiée aux familles sur Connecthys
+        dictCotisations = UTILS_Cotisations_manquantes.GetListeCotisationsManquantes(dateReference=datetime.date.today(), concernes=True, destinataire="familles")
         for IDfamille, dictValeurs in dictCotisations.items() :
             for IDfamille, IDtype_cotisation, nomCotisation, typeCotisation, prenom, IDindividu, valide, label in dictValeurs["liste"] :
                 m = models.Cotisation_manquante(IDfamille=IDfamille, IDindividu=IDindividu, IDtype_cotisation=IDtype_cotisation, nom=label)

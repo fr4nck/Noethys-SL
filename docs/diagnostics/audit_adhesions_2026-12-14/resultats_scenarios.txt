@@ -1,0 +1,96 @@
+Lecture de Config.json impossible : [Errno 2] No such file or directory: 'C:\\Users\\Ordi\\AppData\\Local\\Temp\\noethys-profil-test-hdb8sh82\\Config.json'
+Aucune configuration exploitable : utilisation des valeurs par defaut
+
+###### S_C1_A - C1 + A : ALSH depuis octobre sans adhesion ; facture ou deplacement de periode ?
+[C1.0] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> PROPOSITION(2026-10-07)
+[C1.0] Connecthys au 2026-11-05 -> absente
+[C1.0] Natif cotisations manquantes au 2026-11-05 -> Adhesion annuelle de Jean
+[A.a] Meme periode (octobre) relancee APRES facture emise -> PROPOSITION(2026-10-07)
+[A.b] Periode deplacee (novembre), octobre JAMAIS facture -> A_VERIFIER:premiere_participation_anterieure
+[A.b'] Periode elargie oct+nov (date_anterieure), sans facture -> PROPOSITION(2026-10-07)
+[A.c] Periode deplacee (novembre) ET octobre facture -> A_VERIFIER:premiere_participation_anterieure
+[C1.nov] Facturation (lot 2026-11-01..2026-11-30 lance le 2026-12-01) -> A_VERIFIER:premiere_participation_anterieure
+[C1.nov] Connecthys au 2026-12-01 -> absente
+[C1.nov] Natif cotisations manquantes au 2026-12-01 -> Adhesion annuelle de Jean
+
+###### S_C2 - C2 : adhesion multisport sous un autre type / de type famille / 'incluse' dans le tarif.
+[C2.autre_type] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> PROPOSITION(2026-10-07)
+[C2.autre_type] Connecthys au 2026-11-05 -> en_cours
+[C2.autre_type] Natif cotisations manquantes au 2026-11-05 -> aucune alerte
+[C2.famille] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> PROPOSITION(2026-10-07)
+[C2.famille] Connecthys au 2026-11-05 -> en_cours
+[C2.famille] Natif cotisations manquantes au 2026-11-05 -> Adhesion annuelle de Jean
+
+###### S_C3 - C3 : adhesion saison 2025-2026 expirant le 31/08/2026, frequentation continue.
+[C3.sept] Facturation (lot 2026-09-01..2026-09-30 lance le 2026-10-01) -> PROPOSITION(2026-09-09)
+[C3.sept] Connecthys au 2026-10-01 -> expiree
+[C3.sept] Natif cotisations manquantes au 2026-10-01 -> Adhesion annuelle de Jean
+[C3.oct] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> A_VERIFIER:premiere_participation_anterieure
+[C3.oct] Connecthys au 2026-11-05 -> expiree
+[C3.oct] Natif cotisations manquantes au 2026-11-05 -> Adhesion annuelle de Jean
+
+###### S_C4 - C4 : adhesion enregistree, facturee, NON reglee.
+[C4] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> SILENCE
+[C4] Connecthys au 2026-11-05 -> en_cours
+[C4] Natif cotisations manquantes au 2026-11-05 -> aucune alerte
+[C4] Reste du sur la cotisation (seul signal : solde/impayes) -> [(7.5,)]
+
+###### S_C5 - C5 : plusieurs activites, dont une non liee dans cotisations_activites (3).
+[C5.non_liee] Facturation (lot 2026-10-01..2026-10-31 lance le 2026-11-05) -> SILENCE
+[C5.non_liee] Connecthys au 2026-11-05 -> absente
+[C5.non_liee] Natif cotisations manquantes au 2026-11-05 -> aucune alerte
+[C5.non_liee] Facturation multi-activites (1,2,3) -> SILENCE
+[C5.lot_separe] Lot ne cochant QUE l'activite 3 (alors que 1 est frequentee) -> SILENCE
+
+###### S_C6 - C6 : adhesion saisie APRES les premieres factures.
+[C6] Facturation (lot 2026-11-01..2026-11-30 lance le 2026-12-01) -> A_VERIFIER:premiere_participation_anterieure
+[C6] Connecthys au 2026-12-01 -> en_cours
+[C6] Natif cotisations manquantes au 2026-12-01 -> aucune alerte
+[C6] Octobre (facture, non couvert) vu par un lot oct..nov ? -> A_VERIFIER:chevauchement
+
+###### S_C7_E - C7 + E : absence persistante sur 3 cycles et passage 31/12/2026 -> 01/01/2027.
+[C7/E] cycle 1 : lot 2026-10-01..2026-10-31 lance le 2026-11-05 -> PROPOSITION(2026-10-07)
+[C7/E] cycle 2 : lot 2026-11-01..2026-11-30 lance le 2026-12-01 -> A_VERIFIER:premiere_participation_anterieure
+[C7/E] cycle 3 : lot 2026-12-01..2026-12-31 lance le 2026-12-31 -> A_VERIFIER:premiere_participation_anterieure
+[C7/E] cycle 4 : lot 2026-12-01..2026-12-31 lance le 2027-01-05 -> A_VERIFIER:premiere_participation_anterieure
+[C7/E] cycle 5 : lot 2027-01-01..2027-01-31 lance le 2027-02-03 -> PROPOSITION(2027-01-06)
+[E] Annee retenue pour les cotisations : lot decembre lance le 31/12/2026 -> 2026
+[E] Annee retenue : lot janvier 2027 lance le 03/02/2027 (cotisation datee 2026) -> 2027
+[E] Condition SQL janvier 2027 (la prestation cotisation 10/12/2026 est exclue) -> (prestations.categorie IS NULL OR prestations.categorie <> 'cotisation' OR (prestations.date >= '2027-01-01' AND prestations.date <= '2027-12-31'))
+
+###### S_F - F : etats de consommation.
+[F] etat 'present' (prestation facturable presente) -> PROPOSITION(2026-10-07)
+[F] etat 'reservation' (prestation facturable presente) -> PROPOSITION(2026-10-07)
+[F] etat 'absentj' (prestation facturable presente) -> SILENCE
+[F] etat 'absenti' (prestation facturable presente) -> SILENCE
+[F] etat 'attente' (prestation facturable presente) -> SILENCE
+[F] etat 'refus' (prestation facturable presente) -> SILENCE
+[F] reservation FUTURE (06/01/2027) dans un lot lance le 14/12/2026 -> SILENCE
+[F] prestation 'consommation' sans conso (forfait/conso supprimee) -> PROPOSITION(2026-10-07)
+
+###### S_B_H - B : parcours complet ; H : regularisation ulterieure sans toucher aux factures.
+[B.oct.decoche] Etape 1 PreparerCotisationsPourApercu (boites : aucune ; choix proposes : 1) -> True
+[B.oct.decoche] Etape 2 VerifierCotisationsAvantEmission -> True
+[B.oct.decoche] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0)])
+[B.oct.decoche] Adhesions creees -> 0
+[B.nov] Etape 1 PreparerCotisationsPourApercu (boites : ['Cotisations à vérifier'] ; choix proposes : 0) -> True
+[B.nov] Etape 2 VerifierCotisationsAvantEmission -> True
+[B.nov] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0)])
+[B.nov] Adhesions creees -> 0
+[H.dec] Etape 1 PreparerCotisationsPourApercu (boites : aucune ; choix proposes : 0) -> True
+[H.dec] Etape 2 VerifierCotisationsAvantEmission -> True
+[H.dec] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0), ('cotisation', 1, 7.5)])
+[H] Factures anterieures inchangees -> True
+[B.oct.sans_type_cotisation] Etape 1 PreparerCotisationsPourApercu (boites : aucune ; choix proposes : 0) -> True
+[B.oct.sans_type_cotisation] Etape 2 VerifierCotisationsAvantEmission -> True
+[B.oct.sans_type_cotisation] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0)])
+[B.oct.accepte] Etape 1 PreparerCotisationsPourApercu (boites : aucune ; choix proposes : 1) -> True
+[B.oct.accepte] Etape 2 VerifierCotisationsAvantEmission -> True
+[B.oct.accepte] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0), ('cotisation', 1, 7.5)])
+[B.oct.accepte] Adhesion creee (unite a duree, dates) -> [(11, '2026-10-07', '2027-10-07', '[adhesion-auto] Créée automatiquement le 2026-11-05 à partir de la participation du 2026-10-07 (consommation 1003, individu 100).')]
+
+###### S_H2 - H2 : regularisation a cheval sur le 31/12 (cotisation 2026 non facturee avant le 01/01).
+[H2.janv_avec_date_anterieure] Etape 1 PreparerCotisationsPourApercu (boites : aucune ; choix proposes : 0) -> True
+[H2.janv_avec_date_anterieure] Etape 2 VerifierCotisationsAvantEmission -> True
+[H2.janv_avec_date_anterieure] Etape 3 EnregistrerLot : factures emises / prestations facturees par categorie -> (1, [('consommation', 2, 20.0)])
+[H2] Prestation cotisation 2026 restee non facturee apres le lot de janvier -> 1

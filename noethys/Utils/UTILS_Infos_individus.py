@@ -747,7 +747,8 @@ class Informations() :
     
     def RechercheCotisationsManquantes(self):
         """ Récupération de la liste des cotisations manquantes """
-        dictCotisations = UTILS_Cotisations_manquantes.GetListeCotisationsManquantes(dateReference=self.date_reference)
+        # L7 : champ de fusion vu par les familles (courriers, courriels, factures)
+        dictCotisations = UTILS_Cotisations_manquantes.GetListeCotisationsManquantes(dateReference=self.date_reference, destinataire="familles")
         for IDfamille, dictValeurs in dictCotisations.items() :
             if IDfamille in self.dictFamilles :
                 self.dictFamilles[IDfamille]["COTISATIONS_MANQUANTES"] = dictValeurs["cotisations"]

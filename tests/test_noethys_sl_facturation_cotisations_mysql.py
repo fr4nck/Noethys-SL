@@ -143,13 +143,19 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
                                    wraps=ouvrir) as nouvelles:
                 resultat = self._proposer()
             self.assertEqual(resultat, reference)
-            self.assertGreater(anciennes.call_count, 300)
+            # L5 : le moteur commun lit par requêtes groupées ; même sans cache,
+            # le nombre d'ouvertures reste borné (il dépassait 300 avant L5).
+            self.assertLessEqual(anciennes.call_count, 10)
             self.assertEqual(nouvelles.call_count, 1)
             self.assertIs(nouvelles.call_args.args[1], False)
-            self.assertEqual(resultat["propositions"], [])
-            self.assertEqual(resultat["a_verifier"][0]["motif"],
-                             "premiere_participation_anterieure")
-            self.assertEqual(resultat["a_verifier"][0]["date"], D(2026, 1, 1))
+            # L5 (révision BUG-009) : historique borné au début de contrôle
+            # (lot - durée de l'unité = 01/10/2025), plus de masquage : une
+            # régularisation décochée par défaut et l'adhésion courante.
+            self.assertEqual(resultat["a_verifier"], [])
+            self.assertEqual(resultat["debut_controle"], D(2025, 10, 1))
+            self.assertEqual(sorted(x["categorie"] for x in resultat["propositions"]),
+                             ["anterieure", "courante"])
+            self.assertTrue(all(x["date_debut"] >= D(2025, 10, 1) for x in resultat["propositions"]))
             print("BUG-007 MySQL: %d participations, %d -> %d connexions physiques"
                   % (len(historique) + 1, anciennes.call_count, nouvelles.call_count))
 
@@ -178,11 +184,12 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
                 resultat = self._proposer()
             self.assertEqual(ouvertures.call_count, 1)
             self.assertIs(ouvertures.call_args.args[1], False)
-            self.assertEqual(resultat["propositions"], [])
-            self.assertEqual(len(resultat["a_verifier"]), n + 1)
-            self.assertTrue(all(x["motif"] == "premiere_participation_anterieure"
-                                for x in resultat["a_verifier"]))
-            self.assertEqual({x["date"] for x in resultat["a_verifier"]}, {D(2026, 1, 1)})
+            self.assertEqual(resultat["a_verifier"], [])
+            par_titulaire = {}
+            for x in resultat["propositions"]:
+                par_titulaire.setdefault(x["IDtitulaire"], []).append(x["categorie"])
+            self.assertEqual(len(par_titulaire), n + 1)
+            self.assertTrue(all(sorted(v) == ["anterieure", "courante"] for v in par_titulaire.values()))
         self.assertEqual(self._compter("SELECT COUNT(*) FROM cotisations;"), 0)
         self.assertEqual(self._compter("SELECT COUNT(*) FROM prestations;"), 0)
         print("BUG-007/009 MySQL charge: %d participations 2026, %d anciennes exclues, une connexion physique"
@@ -205,7 +212,9 @@ class FacturationCotisationsMySQLTests(unittest.TestCase):
             p = E.Proposer(D(2023, 1, 1), D(2026, 10, 31), D(2026, 10, 19), [1])
             self.assertEqual(p["a_verifier"], [])
             self.assertEqual(len(p["propositions"]), 1)
-            self.assertEqual(p["propositions"][0]["date_debut"], D(2026, 10, 7))
+            # L5 : l'adhésion part de la première participation non couverte
+            # (31/12/2025) et couvre octobre 2026 ; l'adhésion 2023 n'est pas touchée.
+            self.assertEqual(p["propositions"][0]["date_debut"], D(2025, 12, 31))
         db = GestionDB.DB(nomFichier=self._nom(self.base), suffixe=None, pooling=False)
         try:
             self.assertEqual(db.echec, 0)

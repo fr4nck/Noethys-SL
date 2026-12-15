@@ -203,7 +203,133 @@ def _historique_annulations_connecthys(db, IDfamille, au_jour):
     }
 
 
-def LireSituation(IDfamille, IDindividu=None, date_reference=None):
+# ------------------------------------------------------------ L4 : demande
+
+_FINANCIER = {
+    "reglee": u"réglée",
+    "facturee_non_reglee": u"facturée, non réglée",
+    "non_facturee": u"non facturée",
+    "sans_prestation": u"saisie sans facturation",
+    "gratuite": u"gratuite",
+    "prestation_introuvable": u"prestation introuvable (à vérifier)",
+}
+
+
+def _fr(d):
+    return d.strftime("%d/%m/%Y") if d else u"?"
+
+
+def _plage(dates):
+    dates = sorted(dates)
+    if not dates:
+        return u""
+    if dates[0] == dates[-1]:
+        return u"le %s" % _fr(dates[0])
+    return u"du %s au %s" % (_fr(dates[0]), _fr(dates[-1]))
+
+
+def AdhesionsDemande(db, IDaction, IDfamille):
+    """L4 : couverture des réservations DEMANDÉES, à leurs propres dates.
+
+    Règles communes (UTILS_Adhesions_couverture) : adhésion d'un type exigé
+    par l'activité, portée par l'enfant, la famille ou la structure ;
+    périodes civiles, saisonnières ou glissantes telles qu'enregistrées.
+    Seuls les ajouts (etat 1) exigent une couverture : une suppression ne
+    produit jamais d'anomalie. Activités sans adhésion exigée ignorées.
+    Lecture seule : aucune adhésion n'est créée depuis Connecthys.
+    Retour None si la demande ne contient aucune ligne de réservation.
+    """
+    from Utils import UTILS_Adhesions_couverture as C
+    lignes = _lire(db, """SELECT r.IDreservation, r.date, r.etat, i.IDindividu, i.IDactivite,
+        i.IDcompte_payeur, cp.IDfamille
+        FROM portail_reservations r
+        LEFT JOIN inscriptions i ON i.IDinscription=r.IDinscription
+        LEFT JOIN comptes_payeurs cp ON cp.IDcompte_payeur=i.IDcompte_payeur
+        WHERE r.IDaction=?""", (int(IDaction),))
+    if not lignes:
+        return None
+    ajouts = [l for l in lignes if str(l[2]) == "1"]
+    # Deux situations à ne pas confondre (validation L4 du 14/12/2026) :
+    # - 'aucun_controle' : la demande ne contient que des suppressions, il
+    #   n'y a rien à contrôler (ce n'est PAS une dispense d'adhésion) ;
+    # - 'non_requise' : les activités demandées n'exigent pas d'adhésion.
+    resultat = {"statut": "aucun_controle", "enfants": [], "suppressions": len(lignes) - len(ajouts),
+                "non_soumises": 0, "inexploitables": 0}
+    if not ajouts:
+        return resultat
+    lire = lambda req: _lire(db, req)
+    with C._Session(lire) as session:
+        parametrage = C.LireParametrage(session)
+        types = set().union(*parametrage["exiges"].values()) if parametrage["exiges"] else set()
+        index = C._index(C._lire_cotisations(session, types), parametrage)
+    par_enfant = {}
+    for IDres, jour, _etat, ind, act, cp, fam in ajouts:
+        d = _date(jour)
+        if ind is None or act is None or d is None:
+            resultat["inexploitables"] += 1
+            continue
+        p = {"source": "demande", "id": int(IDres), "IDindividu": int(ind), "IDactivite": int(act), "date": d,
+             "IDcompte_payeur": cp, "IDfamille_payeur": int(fam) if fam is not None else int(IDfamille)}
+        statut, cotisation, motif = C.ClasserParticipation(p, parametrage, index)
+        if statut == C.NON_SOUMISE:
+            resultat["non_soumises"] += 1
+            continue
+        e = par_enfant.setdefault(int(ind), {"IDindividu": int(ind), "dates": {}, "activites": set()})
+        e["activites"].add(int(act))
+        e["dates"].setdefault(d, []).append((statut, cotisation, motif))
+    if not par_enfant:
+        # Lignes d'ajout illisibles : jamais présentées comme une dispense.
+        resultat["statut"] = "a_verifier" if resultat["inexploitables"] else "non_requise"
+        return resultat
+    noms = dict((int(i), (u"%s" % (prenom or nom or u"")).strip() or u"n°%d" % int(i))
+                for i, nom, prenom in _lire(db, "SELECT IDindividu, nom, prenom FROM individus WHERE IDindividu IN (%s)"
+                                            % ", ".join(str(i) for i in sorted(par_enfant))))
+    activites = sorted({a for e in par_enfant.values() for a in e["activites"]})
+    noms_act = dict((int(i), n) for i, n in _lire(db, "SELECT IDactivite, nom FROM activites WHERE IDactivite IN (%s)"
+                                                    % ", ".join(str(a) for a in activites)))
+    cotisations = {c["IDcotisation"] for e in par_enfant.values() for v in e["dates"].values()
+                   for _s, c, _m in v if c is not None}
+    financier = C.EtatFinancierAdhesions(cotisations, lire=lire) if cotisations else {}
+    gravite = {C.COUVERTE: 0, C.A_VENIR: 2, C.INDETERMINEE: 2, C.EXPIREE: 3, C.ABSENTE: 3}
+    pire = 0
+    for ind, e in sorted(par_enfant.items(), key=lambda x: noms.get(x[0], u"")):
+        couvertes = sorted(d for d, v in e["dates"].items() if all(s == C.COUVERTE for s, _c, _m in v))
+        non = sorted(d for d in e["dates"] if d not in couvertes)
+        statuts = {s for d in non for s, _c, _m in e["dates"][d] if s != C.COUVERTE}
+        statut = (C.ABSENTE if C.ABSENTE in statuts else C.EXPIREE if C.EXPIREE in statuts else
+                  C.INDETERMINEE if C.INDETERMINEE in statuts else C.A_VENIR if C.A_VENIR in statuts else C.COUVERTE)
+        pire = max(pire, gravite[statut])
+        morceaux = []
+        valide = [c for d in couvertes for _s, c, _m in e["dates"][d] if c]
+        if valide:
+            c = max(valide, key=lambda x: x["date_fin"])
+            etat = financier.get(c["IDcotisation"], {}).get("etat")
+            morceaux.append(u"adhésion valable jusqu'au %s pour %d date(s) demandée(s)%s"
+                            % (_fr(c["date_fin"]), len(couvertes),
+                               (u" — %s" % _FINANCIER.get(etat, etat)) if etat else u""))
+        if non:
+            if statut == C.EXPIREE:
+                fins = [c["date_fin"] for d in non for _s, c, _m in e["dates"][d] if c]
+                texte = u"adhésion expirée le %s" % _fr(max(fins)) if fins else u"adhésion expirée"
+            elif statut == C.A_VENIR:
+                debuts = [c["date_debut"] for d in non for _s, c, _m in e["dates"][d] if c]
+                texte = u"adhésion commençant le %s" % _fr(min(debuts)) if debuts else u"adhésion à venir"
+            elif statut == C.INDETERMINEE:
+                motifs = sorted({m for d in non for _s, _c, m in e["dates"][d] if m})
+                texte = u"situation à vérifier (%s)" % u", ".join(motifs or [u"motif inconnu"])
+            else:
+                texte = u"aucune adhésion"
+            morceaux.append(u"%s pour %d date(s) demandée(s) %s" % (texte, len(non), _plage(non)))
+        enfant = {"IDindividu": ind, "nom": noms.get(ind, u"n°%d" % ind), "statut": statut,
+                  "activites": sorted(noms_act.get(a, u"Activité %d" % a) for a in e["activites"]),
+                  "dates": sorted(e["dates"]), "non_couvertes": non,
+                  "texte": u"%s : %s" % (noms.get(ind, u"n°%d" % ind), u" ; ".join(morceaux))}
+        resultat["enfants"].append(enfant)
+    resultat["statut"] = {0: "conforme", 2: "a_verifier", 3: "manquante"}[pire]
+    return resultat
+
+
+def LireSituation(IDfamille, IDindividu=None, date_reference=None, IDaction=None):
     """Retourne un bilan lu en base, sans rien enregistrer.
 
     Factures : une facture non soldee garde un reste a ventiler positif,
@@ -266,10 +392,19 @@ def LireSituation(IDfamille, IDindividu=None, date_reference=None):
                 "annulations_non_appariees": 0, "lignes_inexploitables": 0,
                 "premiere_demande": None, "derniere_demande": None,
             }
+        adhesions_demande = None
+        if IDaction is not None:
+            # L4 : couverture aux dates demandées ; une panne n'empêche pas
+            # l'affichage des soldes, factures et annulations.
+            try:
+                adhesions_demande = AdhesionsDemande(db, IDaction, IDfamille)
+            except Exception:
+                adhesions_demande = {"statut": "indisponible", "enfants": []}
         return dict(date=jour, solde_du_jour=solde,
                     factures_impayees=impayees,
                     total_factures=sum((f["reste"] for f in impayees), Decimal("0.00")),
                     adhesion=adhesion,
+                    adhesions_demande=adhesions_demande,
                     historique_annulations=historique_annulations)
     except SituationIndisponible:
         raise

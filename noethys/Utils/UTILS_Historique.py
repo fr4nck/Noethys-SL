@@ -57,6 +57,8 @@ CATEGORIES = {
     39 : _(u"Suppression d'une location"),
     40 : _(u"Période AEEH contrôlée sur justificatif"),
     41 : _(u"Confirmation parentale de fiche enfant reçue"),
+    42 : _(u"Facturation émise malgré une adhésion à régulariser"),
+    43 : _(u"Cotisation antérieure non facturée intégrée sur décision explicite"),
 
 }
 

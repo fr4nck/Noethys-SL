@@ -78,6 +78,54 @@ def _ConditionCotisationsAnnee(annee):
             " OR (prestations.date >= '%s' AND prestations.date <= '%s'))" % (debut, fin))
 
 
+def _LireParametrageCotisations(DB):
+    """L5 : paramétrage des adhésions lu sur la connexion de facturation.
+    En cas d'échec de lecture : None (repli documenté sur l'année civile)."""
+    try:
+        from Utils import UTILS_Adhesions as A
+        from Utils import UTILS_Adhesions_couverture as C
+        with C._Session(lambda req: A._lire_sur_connexion(DB, req)) as session:
+            return C.LireParametrage(session)
+    except Exception:
+        traceback.print_exc(file=sys.stdout)
+        return None
+
+
+def _ExerciceCotisationsFacturation(parametrage, date_fin, date_reference=None):
+    """L5 (révision BUG-009) : exercice des cotisations d'un lot = période de
+    l'unité à dates fixes (ou durée de l'unité glissante) contenant la
+    dernière date facturable min(fin, référence) ; année civile en dernier
+    recours. Une facture de décembre préparée en janvier garde l'exercice
+    de décembre."""
+    fin = UTILS_Dates.DateEngEnDateDD(date_fin)
+    reference = UTILS_Dates.DateEngEnDateDD(date_reference) or datetime.date.today()
+    if fin is None:
+        raise ValueError("Date de fin de facturation manquante")
+    limite = min(fin, reference)
+    if parametrage is None:
+        return datetime.date(limite.year, 1, 1), datetime.date(limite.year, 12, 31), "annee_civile"
+    from Utils import UTILS_Adhesions_couverture as C
+    return C.ExerciceCotisations(parametrage, limite)
+
+
+def _ConditionCotisationsPeriode(debut, fin):
+    """Une cotisation jamais facturée hors de l'exercice retenu n'est jamais
+    intégrée automatiquement ; les autres catégories et les dettes déjà
+    facturées restent soumises aux conditions habituelles."""
+    return ("(prestations.categorie IS NULL OR prestations.categorie <> 'cotisation'"
+            " OR (prestations.date >= '%s' AND prestations.date <= '%s'))" % (debut, fin))
+
+
+def _ConditionInclusions(cotisations_incluses):
+    """Cotisations antérieures non facturées retenues EXPLICITEMENT par
+    l'opérateur (régularisation tracée) : seules ces lignes dérogent."""
+    ids = sorted({int(x) for x in (cotisations_incluses or ())})
+    if not ids:
+        return ""
+    return (" OR (prestations.IDprestation IN (%s) AND prestations.categorie='cotisation'"
+            " AND prestations.IDfacture IS NULL)" % ", ".join(str(i) for i in ids))
+
+
 class Facturation():
     def __init__(self):
         """ Récupération de toutes les données de base """
@@ -190,7 +238,7 @@ class Facturation():
                 texte = texte.replace(key, six.text_type(valeur))
         return texte
 
-    def GetDonnees(self, listeFactures=[], liste_activites=[], date_debut=None, date_fin=None, date_edition=None, date_echeance=None, prestations=["consommation", "cotisation", "location", "autre"], typeLabel=0, date_anterieure=None, mention1="", mention2="", mention3="", inclure_cotisations_si_conso=False, source_db=None):
+    def GetDonnees(self, listeFactures=[], liste_activites=[], date_debut=None, date_fin=None, date_edition=None, date_echeance=None, prestations=["consommation", "cotisation", "location", "autre"], typeLabel=0, date_anterieure=None, mention1="", mention2="", mention3="", inclure_cotisations_si_conso=False, source_db=None, cotisations_incluses=()):
         """ Recherche des factures à créer """
 
         dictFactures = {}
@@ -225,12 +273,6 @@ class Facturation():
 
         conditionDates = " prestations.date>='%s' AND prestations.date<='%s' AND IDfacture %s" % (
             date_debut_temp, date_fin, conditionFactures)
-        if not listeFactures:
-            annee_cotisations = _AnneeCotisationsFacturation(date_fin)
-            condition_cotisations = _ConditionCotisationsAnnee(annee_cotisations)
-            # Le filtre s'applique également aux ventilations et consommations
-            # de la facture nouvelle, même avec « prestations antérieures ».
-            conditionDates += " AND " + condition_cotisations
 
         if len(prestations) == 1:
             conditionPrestations = " prestations.categorie='%s'" % prestations[0]
@@ -240,6 +282,17 @@ class Facturation():
 
         DB = self._OuvrirLecture(source_db)
         try:
+            # L5 (révision BUG-009) : exercice des cotisations selon les
+            # périodes de validité paramétrées (unité), et non plus l'année
+            # civile. Le filtre s'applique aussi aux ventilations et aux
+            # reports ; seules les cotisations antérieures choisies
+            # explicitement par l'opérateur y dérogent.
+            parametrage_cotisations = _LireParametrageCotisations(DB)
+            if not listeFactures:
+                debut_ex, fin_ex, _source_ex = _ExerciceCotisationsFacturation(parametrage_cotisations, date_fin)
+                condition_cotisations = _ConditionCotisationsPeriode(debut_ex, fin_ex)
+                conditionDates = "((%s AND %s)%s)" % (
+                    conditionDates, condition_cotisations, _ConditionInclusions(cotisations_incluses))
 
             # Recherche des prestations de la période
             if len(listeFactures) == 0:
@@ -828,9 +881,9 @@ class Facturation():
                             # filtrés selon la période/édition enregistrées.
                             if cotisation_non_facturee:
                                 compte = dictComptes[IDfacture]
-                                annee_facture = _AnneeCotisationsFacturation(
-                                    compte["date_fin"], compte["date_edition"])
-                                if annee != annee_facture:
+                                debut_ex, fin_ex, _source_ex = _ExerciceCotisationsFacturation(
+                                    parametrage_cotisations, compte["date_fin"], compte["date_edition"])
+                                if not (debut_ex <= date <= fin_ex):
                                     continue
                             if date < dictComptes[IDfacture]["date_debut"] and IDprestation not in dictComptes[IDfacture]["listeIDprestations"]:
 
