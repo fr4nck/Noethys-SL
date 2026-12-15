@@ -86,7 +86,18 @@ def EnvoiEmailFamille(parent=None, IDfamille=None, nomDoc="", categorie="", list
 
 
 def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses, log, CreationPDF, IDmodele, cle_suivi, empreinte):
+    """ Envoi suivi adresse par adresse (CONNECTHYS-MAIL-MULTI-01) :
+    - chaque destinataire reçoit son propre message (DLG_Mailer) ;
+    - les adresses à transmettre sont écrites « en cours » AVANT l'envoi :
+      un arrêt du logiciel pendant l'envoi les rend incertaines, jamais
+      renvoyées automatiquement ;
+    - chaque acceptation est enregistrée dès qu'elle survient ;
+    - les échecs certains (message non transmis) sont mémorisés : une
+      nouvelle tentative ne vise qu'eux (et une adresse jamais servie) ;
+    - une adresse incertaine n'est jamais renvoyée automatiquement, sans
+      empêcher l'envoi aux autres adresses. """
     from Utils import UTILS_Emails_acceptes as Suivis
+    N = Suivis.Normaliser
     try:
         suivi = Suivis.LireSuivi(cle_suivi)
     except Exception as err:
@@ -95,24 +106,43 @@ def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses,
                                 u"Vérifiez l'historique des emails puis utilisez l'éditeur d'emails.") % (cle_suivi, err))
         return False
     if suivi.empreinte is not None and empreinte is not None and suivi.empreinte != empreinte:
+        # Document modifié : nouvel envoi légitime, sauf vers les adresses
+        # dont l'acceptation précédente est incertaine (« à vérifier » :
+        # jamais de renvoi automatique, même d'un document corrigé).
+        precedentes = suivi.Bloquees() - suivi.acceptees
         if log : log.EcritLog(_(u"Document modifié depuis l'envoi précédent : nouvel envoi à toutes les adresses."))
-        suivi = Suivis.Suivi()
+        suivi = Suivis.Suivi(incertaines=precedentes, visees=suivi.visees)
     if empreinte is not None:
         suivi.empreinte = empreinte
+    if suivi.en_cours:
+        # Envoi précédent interrompu avant son compte rendu (arrêt du logiciel).
+        if log : log.EcritLog(_(u"Envoi précédent interrompu sans compte rendu pour : %s. Ces adresses ont peut-être reçu "
+                                u"le message : aucune relance automatique.") % u", ".join(sorted(suivi.en_cours)))
+        suivi.incertaines |= suivi.en_cours - suivi.acceptees
+        suivi.en_cours = set()
 
     if len(listeAdresses) == 0:
         listeAdresses = GetAdresseFamille(IDfamille)
         if listeAdresses == False or len(listeAdresses) == 0:
             return False
-    visees = [a for a in listeAdresses if Suivis.Normaliser(a)]
-    incertaines = [a for a in visees if Suivis.Normaliser(a) in suivi.incertaines]
-    if incertaines:
-        if log : log.EcritLog(_(u"Acceptation incertaine lors d'un envoi précédent pour : %s. Aucune relance automatique : "
-                                u"vérifiez le suivi du serveur d'envoi, puis utilisez l'éditeur d'emails si nécessaire.")
-                              % u", ".join(incertaines))
-        return False
-    restantes = [a for a in visees if Suivis.Normaliser(a) not in suivi.acceptees]
+    visees, vues = [], set()
+    for adresse in listeAdresses:
+        if N(adresse) and N(adresse) not in vues:
+            vues.add(N(adresse))
+            visees.append(adresse)
+    for adresse in visees:
+        if N(adresse) not in suivi.visees:
+            suivi.visees.append(N(adresse))
+    bloquees = [a for a in visees if N(a) in suivi.Bloquees() and N(a) not in suivi.acceptees]
+    if bloquees:
+        if log : log.EcritLog(_(u"Acceptation incertaine lors d'un envoi précédent pour : %s. Aucune relance automatique vers "
+                                u"ces adresses : vérifiez le suivi du serveur d'envoi, puis utilisez l'éditeur d'emails si nécessaire.")
+                              % u", ".join(bloquees))
+    restantes = [a for a in visees if N(a) not in suivi.acceptees and N(a) not in suivi.Bloquees()]
     if not restantes:
+        if bloquees:
+            _EnregistrerSuivi(cle_suivi, suivi, log)
+            return False
         if log : log.EcritLog(_(u"L'Email avait déjà été accepté pour toutes les adresses lors d'un envoi précédent : aucun renvoi."))
         if not suivi.complet:
             suivi.complet = True
@@ -121,28 +151,58 @@ def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses,
     if suivi.acceptees and log:
         log.EcritLog(_(u"Envoi limité aux adresses non encore acceptées (%d sur %d).") % (len(restantes), len(visees)))
 
-    resultat, dlg = _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, restantes, False, CreationPDF, IDmodele)
-    if dlg is None:
+    # Écriture préalable : sans elle, aucun envoi (un arrêt pendant l'envoi
+    # ne doit jamais permettre un second envoi aux mêmes adresses).
+    a_transmettre = set(N(a) for a in restantes)
+    suivi.en_cours |= a_transmettre
+    suivi.echecs -= a_transmettre
+    suivi.complet = False
+    try:
+        Suivis.Enregistrer(cle_suivi, suivi)
+    except Exception as err:
+        if log : log.EcritLog(_(u"[ERREUR] Suivi des notifications non enregistré avant l'envoi (%s) : aucun envoi, "
+                                u"pour qu'une interruption ne provoque jamais de double envoi.") % err)
         return False
-    acceptees = _Destinataires(dlg.listeSucces or []) & set(Suivis.Normaliser(a) for a in restantes)
+
+    def rappel_acceptation(message):
+        nouvelles = (_Destinataires([message]) & a_transmettre) - suivi.acceptees
+        if nouvelles:
+            suivi.acceptees |= nouvelles
+            suivi.en_cours -= nouvelles
+            _EnregistrerSuivi(cle_suivi, suivi, log)
+
+    resultat, dlg = _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, restantes, False, CreationPDF, IDmodele,
+                                      rappel_acceptation=rappel_acceptation)
+    if dlg is None:
+        # Aucun message préparé (document non généré) : rien n'a été transmis.
+        suivi.en_cours -= a_transmettre
+        _EnregistrerSuivi(cle_suivi, suivi, log)
+        return False
+    acceptees = _Destinataires(dlg.listeSucces or []) & a_transmettre
     nouvelles_incertaines = (_Destinataires(getattr(dlg, "listeIncertains", None) or [])
-                             & set(Suivis.Normaliser(a) for a in restantes)) - acceptees
+                             & a_transmettre) - acceptees
     interruption = getattr(dlg, "interruption_envoi", None)
     if interruption is not None:
         # Envoi interrompu : les adresses non confirmées ont peut-être reçu
         # le message ; aucune relance automatique.
-        nouvelles_incertaines |= set(Suivis.Normaliser(a) for a in restantes) - acceptees
+        nouvelles_incertaines |= a_transmettre - acceptees - suivi.acceptees
         resultat = False
         if log : log.EcritLog(_(u"[ERREUR] Envoi interrompu (%s). Adresses acceptées avant l'interruption : %s.")
-                              % (interruption, u", ".join(sorted(acceptees)) or u"-"))
+                              % (interruption, u", ".join(sorted(acceptees | (suivi.acceptees & a_transmettre))) or u"-"))
     suivi.acceptees |= acceptees
+    nouvelles_incertaines -= suivi.acceptees
+    echecs = a_transmettre - suivi.acceptees - nouvelles_incertaines
     suivi.incertaines |= nouvelles_incertaines
-    suivi.complet = set(Suivis.Normaliser(a) for a in visees) <= suivi.acceptees
+    suivi.echecs = (suivi.echecs | echecs) - suivi.acceptees
+    suivi.en_cours -= a_transmettre
+    suivi.complet = set(N(a) for a in visees) <= suivi.acceptees
     resultat = bool(resultat) and suivi.complet
-    if acceptees or nouvelles_incertaines or suivi.complet:
-        _EnregistrerSuivi(cle_suivi, suivi, log)
+    _EnregistrerSuivi(cle_suivi, suivi, log)
     if nouvelles_incertaines and log:
         log.EcritLog(_(u"Acceptation incertaine pour : %s. Aucune relance automatique.") % u", ".join(sorted(nouvelles_incertaines)))
+    if echecs and log:
+        log.EcritLog(_(u"Envoi en échec pour : %s. Une nouvelle tentative ne visera que les adresses non encore acceptées.")
+                     % u", ".join(sorted(echecs)))
     _JournaliserResultat(log, resultat, dlg)
     dlg.Destroy()
     _SupprimerPDF(nomDoc)
@@ -172,8 +232,10 @@ def _JournaliserResultat(log, resultat, dlg):
         if log : log.EcritLog(_(u"L'email n'a pas été envoyé."))
 
 
-def _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, listeAdresses, visible, CreationPDF, IDmodele):
-    """ Prépare et envoie le document ; retourne (tout accepté, dialogue). """
+def _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, listeAdresses, visible, CreationPDF, IDmodele, rappel_acceptation=None):
+    """ Prépare et envoie le document ; retourne (tout accepté, dialogue).
+    rappel_acceptation(message) : appelé à chaque message accepté (envoi
+    sans éditeur), voir DLG_Mailer._SignalerAcceptation. """
     # Création du PDF
     if CreationPDF != None :
         temp = CreationPDF
@@ -215,6 +277,8 @@ def _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, listeAdresses, visibl
             })
     from Dlg import DLG_Mailer
     dlg = DLG_Mailer.Dialog(parent, categorie=categorie, afficher_confirmation_envoi=visible)
+    if rappel_acceptation is not None:
+        dlg.rappel_acceptation = rappel_acceptation
     dlg.SetDonnees(listeDonnees, modificationAutorisee=True)
     dlg.SetPiecesJointes(liste_pieces)
     if IDmodele == None :
@@ -403,6 +467,141 @@ def GetAdresseFamille(IDfamille=None, choixMultiple=True, muet=False, nomTitulai
         return listeMails
     else :
         return listeMails[0]
+
+# -------------------------------------------------------------------------------------------------------
+# CONNECTHYS-MAIL-MULTI-01 : destinataires des notifications de réservation,
+# sans interface et sans paramètre.
+
+ORIGINE_PERSO = "perso"
+MOTIFS_EXCLUSION = {
+    "famille_archivee": u"dossier famille archivé",
+    "deces": u"responsable décédé",
+    "individu_archive": u"fiche du responsable archivée",
+    "non_titulaire": u"responsable non titulaire du dossier",
+    "pro": u"adresse professionnelle, jamais utilisée automatiquement",
+    "invalide": u"adresse invalide",
+    "doublon": u"adresse en double",
+}
+_ADRESSE_NOTIFICATION = re.compile(
+    r"^[^@\s;,<>()\[\]\"']+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,63}$")
+
+
+def AdresseNotificationValide(adresse):
+    """ Contrôle syntaxique d'une adresse (aucune requête réseau). Accepte
+    les domaines de premier niveau longs (.info, .email), contrairement à
+    ValidationEmail() conservé pour ses appelants historiques. """
+    adresse = (adresse or u"").strip()
+    return (3 <= len(adresse) <= 254 and ".." not in adresse
+            and _ADRESSE_NOTIFICATION.match(adresse) is not None
+            and len(adresse.split("@")[0]) <= 64)
+
+
+def _SeparerAdresses(texte):
+    """ Un champ peut contenir plusieurs adresses (« a@x.fr; b@y.fr »).
+    Séparateurs « ; » et « , » seulement : une adresse contenant une espace
+    est invalide, jamais tronquée (« jean dupont@x.fr » n'est pas « dupont@x.fr »). """
+    return [a.strip() for a in re.split(r"[;,]+", (texte or u"")) if a.strip()]
+
+
+def AdressesNotificationFamilles(liste_IDfamille=(), DB=None):
+    """ Destinataires des notifications de réservation, pour plusieurs
+    familles, en deux requêtes par tranche de 500 familles (traitement
+    collectif des demandes). Aucune boîte de dialogue.
+
+    Règles (CONNECTHYS-MAIL-MULTI-01, précisées le 15/12/2026) :
+    - toutes les adresses personnelles valides des titulaires du dossier ;
+    - une adresse professionnelle n'est jamais utilisée automatiquement :
+      Noethys n'a pas de désignation propre aux notifications, et une
+      adresse choisie pour les factures, reçus ou avis de dépôt
+      (familles.email_*) ne vaut pas autorisation pour les réservations ;
+      l'opérateur peut l'ajouter dans l'éditeur d'emails ;
+    - un responsable non titulaire, un enfant ou un contact n'est jamais
+      destinataire automatique ;
+    - restrictions existantes : dossier famille archivé, responsable
+      décédé ou fiche archivée (mêmes critères que la synchronisation
+      Connecthys) ;
+    - aucune limite du nombre d'adresses, dédoublonnage sans casse.
+
+    Retourne {IDfamille: {"adresses": [...], "exclues": [...]}} ; chaque
+    élément est un dict (adresse, IDindividu, prenom, origine | motif). Une
+    erreur de lecture est levée : jamais « aucune adresse » par défaut. """
+    ids = sorted(set(int(ID) for ID in liste_IDfamille if ID not in (None, "")))
+    resultat = dict((ID, {"adresses": [], "exclues": []}) for ID in ids)
+    if not ids:
+        return resultat
+    fermer = DB is None
+    if fermer:
+        DB = GestionDB.DB()
+    familles, membres = {}, []
+    try:
+        if getattr(DB, "echec", 0) == 1:
+            raise RuntimeError(_(u"Base inaccessible : %s") % getattr(DB, "erreur", u""))
+        for index in range(0, len(ids), 500):
+            bloc = u", ".join(str(ID) for ID in ids[index:index + 500])
+            DB.cursor.execute(u"SELECT IDfamille, etat FROM familles WHERE IDfamille IN (%s);" % bloc)
+            for IDfamille, etat in DB.cursor.fetchall():
+                familles[IDfamille] = etat
+            DB.cursor.execute(u"""SELECT rattachements.IDfamille, rattachements.IDindividu, rattachements.titulaire,
+            individus.prenom, individus.mail, individus.travail_mail, individus.deces, individus.etat
+            FROM rattachements
+            LEFT JOIN individus ON individus.IDindividu = rattachements.IDindividu
+            WHERE rattachements.IDcategorie=1 AND rattachements.IDfamille IN (%s)
+            ORDER BY rattachements.IDfamille, rattachements.titulaire DESC, rattachements.IDrattachement;""" % bloc)
+            membres.extend(DB.cursor.fetchall())
+    finally:
+        if fermer:
+            DB.Close()
+
+    vues = dict((ID, set()) for ID in ids)
+    for IDfamille, IDindividu, titulaire, prenom, mail, travail_mail, deces, etat in membres:
+        if IDfamille not in resultat or IDindividu is None:
+            continue
+        etat_famille = familles.get(IDfamille)
+        candidats = []
+        for categorie, texte in (("perso", mail), ("travail", travail_mail)):
+            for adresse in _SeparerAdresses(texte):
+                candidats.append((categorie, adresse))
+        for categorie, adresse in candidats:
+            if etat_famille is not None:
+                motif = "famille_archivee"
+            elif deces == 1:
+                motif = "deces"
+            elif etat is not None:
+                motif = "individu_archive"
+            elif categorie == "travail":
+                motif = "pro"
+            elif not titulaire:
+                motif = "non_titulaire"
+            elif not AdresseNotificationValide(adresse):
+                motif = "invalide"
+            elif adresse.strip().lower() in vues[IDfamille]:
+                motif = "doublon"
+            else:
+                motif = None
+            element = {"adresse": adresse.strip(), "IDindividu": IDindividu, "prenom": prenom}
+            if motif is None:
+                vues[IDfamille].add(adresse.strip().lower())
+                element["origine"] = ORIGINE_PERSO
+                resultat[IDfamille]["adresses"].append(element)
+            else:
+                element["motif"] = motif
+                resultat[IDfamille]["exclues"].append(element)
+    return resultat
+
+
+def AdressesNotificationFamille(IDfamille, DB=None):
+    """ Destinataires des notifications de réservation d'une famille. """
+    if IDfamille in (None, ""):
+        return {"adresses": [], "exclues": []}
+    return AdressesNotificationFamilles([IDfamille], DB=DB)[int(IDfamille)]
+
+
+def TexteExclusionsNotification(exclues):
+    """ Libellés des adresses écartées (journal de la demande). """
+    return [u"%s (%s) : %s" % (e["adresse"], e.get("prenom") or u"?", MOTIFS_EXCLUSION.get(e["motif"], e["motif"]))
+            for e in exclues]
+
 
 # -------------------------------------------------------------------------------------------------------
 

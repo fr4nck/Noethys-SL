@@ -122,6 +122,11 @@ def _installer_profil():
 
 def Installer():
     _installer_profil()
+    # CONNECTHYS-MAIL-MULTI-01 : aucun envoi SMTP ni Mailjet réel.
+    try:
+        import _garde_envois  # noqa: F401
+    except ImportError:  # module importé comme tests._garde_reseau
+        from tests import _garde_envois  # noqa: F401
     if getattr(GestionDB.GetConnexionReseau, "_garde_tests", False):
         return
     _interdire._garde_tests = True

@@ -168,8 +168,16 @@ class ConfirmationPartielleTests(_Base):
         self.assertTrue(Acceptes.LireSuivi("portail_action_7_reponse").complet)
 
     def test_aucun_succes_rien_memorise(self):
+        # Aucune acceptation n'est mémorisée. CONNECTHYS-MAIL-MULTI-01 : les
+        # destinataires en échec sont identifiés (statut de la notification)
+        # sans rien bloquer : la nouvelle tentative les vise tous.
         self.assertFalse(self.envoyer(set()))
-        self.assertEqual(self.lignes(Acceptes.CATEGORIE), [])
+        suivi = Acceptes.LireSuivi("portail_action_7_reponse")
+        self.assertEqual((suivi.acceptees, suivi.incertaines, suivi.en_cours, suivi.complet),
+                         (set(), set(), set(), False))
+        self.assertEqual(suivi.echecs, set(self.ADRESSES))
+        self.assertTrue(self.envoyer(set(self.ADRESSES)))
+        self.assertEqual(_FauxMailer.instances[-1].adresses, self.ADRESSES)
 
     def test_envoi_complet_du_premier_coup_memorise_comme_complet(self):
         self.assertTrue(self.envoyer(set(self.ADRESSES)))

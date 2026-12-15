@@ -9,7 +9,12 @@ que pour une partie des adresses de la famille, la demande reste « attente »
   transmission) : aucune relance automatique, contrôle manuel requis ;
 - l'empreinte du document envoyé : un document modifié depuis est un nouvel
   envoi légitime à toutes les adresses ;
-- l'indicateur « complet » : toutes les adresses acceptées.
+- l'indicateur « complet » : toutes les adresses acceptées ;
+- (CONNECTHYS-MAIL-MULTI-01) les adresses visées par le premier envoi, les
+  adresses en échec certain (message non transmis : nouvelle tentative
+  autorisée vers elles seules) et les adresses « en cours » : écrites AVANT
+  la transmission, elles deviennent incertaines si le logiciel s'arrête
+  avant le compte rendu (aucun renvoi automatique après redémarrage).
 
 Le suivi est conservé jusqu'à l'enregistrement de la demande validée
 (EffacerConfirmationsCompletes, dans la même transaction que
@@ -44,20 +49,45 @@ class EnvoiEnCours(Exception):
     """ La même confirmation est déjà en cours de traitement. """
 
 
+def _ensemble(adresses):
+    return set(Normaliser(a) for a in (adresses or ()) if Normaliser(a))
+
+
 class Suivi(object):
-    def __init__(self, acceptees=(), incertaines=(), empreinte=None, complet=False):
-        self.acceptees = set(Normaliser(a) for a in acceptees if Normaliser(a))
-        self.incertaines = set(Normaliser(a) for a in incertaines if Normaliser(a))
+    def __init__(self, acceptees=(), incertaines=(), empreinte=None, complet=False,
+                 echecs=(), en_cours=(), visees=()):
+        self.acceptees = _ensemble(acceptees)
+        self.incertaines = _ensemble(incertaines)
         self.empreinte = empreinte
         self.complet = bool(complet)
+        self.echecs = _ensemble(echecs)
+        self.en_cours = _ensemble(en_cours)
+        self.visees = []
+        for adresse in visees or ():
+            adresse = Normaliser(adresse)
+            if adresse and adresse not in self.visees:
+                self.visees.append(adresse)
 
     def EstVide(self):
-        return not (self.acceptees or self.incertaines or self.complet)
+        return not (self.acceptees or self.incertaines or self.complet or self.echecs or self.en_cours)
+
+    def Bloquees(self):
+        """ Adresses jamais renvoyées automatiquement : acceptation
+        incertaine, ou transmission commencée sans compte rendu (arrêt du
+        logiciel pendant l'envoi). """
+        return self.incertaines | self.en_cours
 
     def VersJSON(self):
-        return json.dumps({"version": 2, "empreinte": self.empreinte, "complet": self.complet,
-                           "acceptees": sorted(self.acceptees), "incertaines": sorted(self.incertaines)},
-                          sort_keys=True)
+        """ Format v2 de la RC11.5, complété par des champs facultatifs.
+        Compatibilité de retour arrière : la RC11.5 ignore les champs
+        ajoutés ; les adresses « en cours » figurent aussi dans
+        `incertaines`, qu'elle sait lire : après un retour à la RC11.5, une
+        transmission sans compte rendu n'est jamais renvoyée. """
+        valeur = {"version": 2, "empreinte": self.empreinte, "complet": self.complet,
+                  "acceptees": sorted(self.acceptees), "incertaines": sorted(self.incertaines | self.en_cours)}
+        if self.echecs or self.en_cours or self.visees:
+            valeur.update(echecs=sorted(self.echecs), en_cours=sorted(self.en_cours), visees=list(self.visees))
+        return json.dumps(valeur, sort_keys=True)
 
 
 def CleDemande(IDaction, document):
@@ -116,11 +146,20 @@ def _Decoder(texte):
         if not all(isinstance(v, str) for v in valeur):
             raise SuiviIllisible(u"Suivi illisible : adresses invalides.")
         return Suivi(acceptees=valeur)
-    if (not isinstance(valeur, dict) or valeur.get("version") != 2
+    if (not isinstance(valeur, dict) or valeur.get("version") not in (2, 3)
             or not isinstance(valeur.get("acceptees"), list) or not isinstance(valeur.get("incertaines"), list)
             or not all(isinstance(v, str) for v in valeur["acceptees"] + valeur["incertaines"])):
         raise SuiviIllisible(u"Suivi illisible : format inattendu.")
-    return Suivi(valeur["acceptees"], valeur["incertaines"], valeur.get("empreinte"), valeur.get("complet"))
+    supplements = {}
+    for champ in ("echecs", "en_cours", "visees"):
+        liste = valeur.get(champ, [])
+        if not isinstance(liste, list) or not all(isinstance(v, str) for v in liste):
+            raise SuiviIllisible(u"Suivi illisible : format inattendu.")
+        supplements[champ] = liste
+    en_cours = _ensemble(supplements["en_cours"])
+    incertaines = [a for a in valeur["incertaines"] if Normaliser(a) not in en_cours]
+    return Suivi(valeur["acceptees"], incertaines, valeur.get("empreinte"), valeur.get("complet"),
+                 **supplements)
 
 
 def LireSuivi(cle):
@@ -194,6 +233,114 @@ def EffacerConfirmationsCompletes(DB, IDaction):
             complet = False
         if complet:
             _requete(DB, "DELETE FROM parametres WHERE IDparametre=?;", [IDparametre])
+
+
+# -- État des notifications (CONNECTHYS-MAIL-MULTI-01) ----------------------
+# Statut des notifications d'une demande, distinct de l'état de la demande :
+# une notification partielle ou en échec n'annule jamais le traitement.
+NOTIF_AUCUNE = "aucune"
+NOTIF_COMPLETE = "complete"
+NOTIF_PARTIELLE = "partielle"
+NOTIF_ECHEC = "echec"
+NOTIF_A_VERIFIER = "a_verifier"
+NOTIF_ILLISIBLE = "illisible"
+
+LIBELLES_NOTIFICATION = {
+    NOTIF_AUCUNE: u"Aucune notification",
+    NOTIF_COMPLETE: u"Acceptée par le serveur d'envoi",
+    NOTIF_PARTIELLE: u"Notification partielle",
+    NOTIF_ECHEC: u"Notification en échec",
+    NOTIF_A_VERIFIER: u"Notification à vérifier",
+    NOTIF_ILLISIBLE: u"Suivi illisible",
+}
+
+
+def EtatNotification(suivi, email_date=None):
+    """ Statut des notifications d'une demande, sans requête.
+
+    `suivi` : Suivi, None (aucun suivi) ou SuiviIllisible. Retourne un dict :
+    statut, libelle, acceptees, echecs, a_verifier, visees. « Acceptée »
+    signifie acceptée par le serveur d'envoi (SMTP ou Mailjet), jamais
+    « livrée » : la remise effective n'est connue que par le suivi Mailjet
+    (UTILS_Suivi_mailjet), jamais pour SMTP. """
+    if isinstance(suivi, SuiviIllisible):
+        statut = NOTIF_ILLISIBLE
+        return {"statut": statut, "libelle": LIBELLES_NOTIFICATION[statut], "acceptees": [],
+                "echecs": [], "a_verifier": [], "visees": []}
+    suivi = suivi if suivi is not None else Suivi()
+    a_verifier = sorted(suivi.Bloquees() - suivi.acceptees)
+    echecs = sorted(suivi.echecs - suivi.acceptees - set(a_verifier))
+    acceptees = sorted(suivi.acceptees)
+    if a_verifier:
+        statut = NOTIF_A_VERIFIER
+    elif suivi.complet or (email_date is not None and not echecs):
+        statut = NOTIF_COMPLETE
+    elif acceptees:
+        statut = NOTIF_PARTIELLE
+    elif echecs:
+        statut = NOTIF_ECHEC
+    else:
+        statut = NOTIF_AUCUNE
+    return {"statut": statut, "libelle": LIBELLES_NOTIFICATION[statut], "acceptees": acceptees,
+            "echecs": echecs, "a_verifier": a_verifier, "visees": list(suivi.visees)}
+
+
+def TexteNotification(etat, email_date=None):
+    """ Libellé factuel de l'état des notifications (écran de traitement des
+    demandes) ; chaîne vide si aucune notification. """
+    statut = etat["statut"]
+    if statut == NOTIF_AUCUNE:
+        return u""
+    if statut == NOTIF_COMPLETE:
+        texte = u"Notification acceptée par le serveur d'envoi"
+        if email_date is not None:
+            texte += u" le %s" % email_date.strftime("%d/%m/%Y")
+        n = len(etat["acceptees"])
+        if n > 1:
+            texte += u" (%d destinataires)" % n
+        return texte + u" ; remise non confirmée"
+    if statut == NOTIF_ILLISIBLE:
+        return u"Suivi des notifications illisible : vérifiez l'historique des emails"
+    total = len(set(etat["visees"]) | set(etat["acceptees"]) | set(etat["echecs"]) | set(etat["a_verifier"]))
+    morceaux = [u"%s : %d/%d acceptée(s)" % (etat["libelle"], len(etat["acceptees"]), total)]
+    if etat["echecs"]:
+        morceaux.append(u"en échec : %s" % u", ".join(etat["echecs"]))
+    if etat["a_verifier"]:
+        morceaux.append(u"à vérifier avant tout renvoi : %s" % u", ".join(etat["a_verifier"]))
+    return u" ; ".join(morceaux)
+
+
+def LireSuivisDemandes(IDactions, document="reponse"):
+    """ Suivis de plusieurs demandes en UNE requête (liste des demandes).
+    Retourne {IDaction: Suivi | SuiviIllisible}. Une demande sans suivi est
+    absente du résultat. Lève l'erreur de lecture (jamais « vide » par défaut). """
+    if document not in DOCUMENTS:
+        raise ValueError(document)
+    voulus = set(int(ID) for ID in IDactions if ID not in (None, ""))
+    if not voulus:
+        return {}
+    motif = re.compile(r"^portail_action_(\d+)_%s$" % document)
+    DB = GestionDB.DB()
+    try:
+        _requete(DB, "SELECT nom, parametre FROM parametres WHERE categorie=?;", [CATEGORIE])
+        lignes = DB.cursor.fetchall()
+    finally:
+        DB.Close()
+    resultat, vus = {}, set()
+    for nom, texte in lignes:
+        trouve = motif.match(nom or "")
+        if not trouve or int(trouve.group(1)) not in voulus:
+            continue
+        IDaction = int(trouve.group(1))
+        if IDaction in vus:
+            resultat[IDaction] = SuiviIllisible(u"Suivi enregistré plusieurs fois.")
+            continue
+        vus.add(IDaction)
+        try:
+            resultat[IDaction] = _Decoder(texte)
+        except SuiviIllisible as err:
+            resultat[IDaction] = err
+    return resultat
 
 
 _RESERVEES = set()

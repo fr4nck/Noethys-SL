@@ -57,6 +57,8 @@ class Track(object):
         self.ventilation = donnees["ventilation"]
 
         self.nom_groupe = donnees["nom_groupe"]
+        # CONNECTHYS-MAIL-MULTI-01 : statut des notifications, distinct de l'état
+        self.notification = donnees.get("notification", u"")
 
         # Nom
         self.nom = ""
@@ -191,6 +193,30 @@ class ListView(GroupListView):
                 "nom_groupe": dict_inscriptions.get(IDaction, None),
             })
 
+        # Statut des notifications de réservation : une seule requête pour
+        # toute la liste (aucune requête par demande).
+        IDreservations = [a["IDaction"] for a in listeActions if a["categorie"] == "reservations"]
+        if IDreservations :
+            from Utils import UTILS_Emails_acceptes
+            try :
+                suivis = UTILS_Emails_acceptes.LireSuivisDemandes(IDreservations)
+            except Exception :
+                suivis = None
+            for action in listeActions :
+                if action["categorie"] != "reservations" :
+                    continue
+                if suivis is None :
+                    action["notification"] = _(u"Suivi indisponible")
+                    continue
+                suivi = suivis.get(action["IDaction"])
+                if suivi is not None and not isinstance(suivi, Exception) and suivi.EstVide() :
+                    suivi = None
+                etat = UTILS_Emails_acceptes.EtatNotification(suivi, action["email_date"])
+                if etat["statut"] != UTILS_Emails_acceptes.NOTIF_AUCUNE :
+                    action["notification"] = etat["libelle"]
+                    if etat["statut"] == UTILS_Emails_acceptes.NOTIF_COMPLETE and len(etat["acceptees"]) > 1 :
+                        action["notification"] += u" (%d)" % len(etat["acceptees"])
+
         listeListeView = []
         for action in listeActions :
             listeListeView.append(Track(self, action, self.dictTitulaires, self.dictUtilisateurs))
@@ -252,6 +278,7 @@ class ListView(GroupListView):
             "periode" : ColumnDefn(_(u"Période"), "left", 200, "periode_nom", typeDonnee="texte"),
             "commentaire" : ColumnDefn(_(u"Commentaire"), "left", 200, "commentaire", typeDonnee="texte"),
             "email_date": ColumnDefn(_(u"Email"), "left", 95, "email_date", typeDonnee="date", stringConverter=FormateDate, imageGetter=GetImageEmail),
+            "notification": ColumnDefn(_(u"Notification"), "left", 170, "notification", typeDonnee="texte"),
             "reponse" : ColumnDefn(_(u"Réponse"), "left", 200, "reponse", typeDonnee="texte"),
             "ville": ColumnDefn(_(u"Ville de résidence"), "left", 150, "ville", typeDonnee="texte"),
             "nom_groupe": ColumnDefn(_(u"Groupe"), "left", 120, "nom_groupe", typeDonnee="texte"),
@@ -259,7 +286,7 @@ class ListView(GroupListView):
 
         # Liste des colonnes par défaut
         liste_colonnes = ["horodatage", "etat", "traitement_date", "categorie", "nom", "description", "periode",
-                          "commentaire", "email_date", "reponse", "ville", "nom_groupe"]
+                          "commentaire", "email_date", "notification", "reponse", "ville", "nom_groupe"]
 
         # Regroupement
         if self.regroupement != None :

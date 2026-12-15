@@ -291,6 +291,52 @@ class CTRL_Solde(wx.TextCtrl):
 
 # -------------------------------------------------------------------------------------------------------------------------------------------
 
+# CONNECTHYS-MAIL-MULTI-01 : notifications de réservation (confirmation,
+# refus, modification, suppression) envoyées sans boîte de choix à toutes
+# les adresses retenues par UTILS_Envoi_email.AdressesNotificationFamille.
+# Factures et reçus comptables : hors périmètre (choix d'adresse inchangé).
+CATEGORIES_NOTIFICATION_MULTI = ("reservations",)
+
+
+def _NotificationMulti(track):
+    return getattr(track, "categorie", None) in CATEGORIES_NOTIFICATION_MULTI
+
+
+def _EtatNotificationDemande(track):
+    """ État des notifications de la réponse à une demande (une requête) ;
+    None hors périmètre ou sans identifiant. """
+    if not _NotificationMulti(track) or getattr(track, "IDaction", None) in (None, ""):
+        return None
+    from Utils import UTILS_Emails_acceptes
+    try:
+        suivi = UTILS_Emails_acceptes.LireSuivi(UTILS_Envoi_email.CleSuiviDemande(track.IDaction, "reponse"))
+    except UTILS_Emails_acceptes.SuiviIllisible as err:
+        suivi = err
+    except Exception:
+        return None
+    if not isinstance(suivi, Exception) and suivi.EstVide():
+        suivi = None
+    return UTILS_Emails_acceptes.EtatNotification(suivi, getattr(track, "email_date", None))
+
+
+def _DetailNotification(etat):
+    """ Compte rendu par destinataire, affiché après un envoi. """
+    if etat is None:
+        return u""
+    lignes = []
+    if etat["acceptees"]:
+        lignes.append(_(u"Acceptée(s) par le serveur d'envoi : %s") % u", ".join(etat["acceptees"]))
+    if etat["echecs"]:
+        lignes.append(_(u"En échec : %s\nUn nouveau clic sur « Envoyer » ne visera que les adresses non encore acceptées.")
+                      % u", ".join(etat["echecs"]))
+    if etat["a_verifier"]:
+        lignes.append(_(u"Acceptation incertaine (le message a peut-être été reçu) : %s\nAucun renvoi automatique : "
+                        u"vérifiez l'historique des emails ou le suivi Mailjet.") % u", ".join(etat["a_verifier"]))
+    if not lignes:
+        return u""
+    return u"\n\n" + u"\n\n".join(lignes) + u"\n\n" + _(u"L'état de la demande n'est pas modifié par le résultat de la notification.")
+
+
 def _RefuserTraitementReentrant(fonction):
     """Refuser uniquement les traitements simultanes, pas les reprises."""
     def executer(self, *args, **kwargs):
@@ -1197,7 +1243,16 @@ class Dialog(wx.Dialog):
         self.Thaw()
 
     def MAJ_email_date(self):
-        if self.track.email_date != None :
+        # Notifications de réservation : statut des notifications distinct de
+        # l'état de la demande ; « acceptée » n'est jamais présenté comme « remise ».
+        etat = _EtatNotificationDemande(self.track)
+        texte = UTILS_Emails_acceptes.TexteNotification(etat, self.track.email_date) if etat is not None else u""
+        self.label_email_reponse.SetToolTip(texte)
+        if texte :
+            self.image_email_reponse.Show(True)
+            self.label_email_reponse.Show(True)
+            self.label_email_reponse.SetLabel(texte if len(texte) <= 110 else texte[:107] + u"...")
+        elif self.track.email_date != None :
             self.image_email_reponse.Show(True)
             self.label_email_reponse.Show(True)
             self.label_email_reponse.SetLabel(_(u"Email de réponse envoyé le %s") % UTILS_Dates.DateDDEnFr(self.track.email_date))
@@ -1645,13 +1700,39 @@ class Dialog(wx.Dialog):
             dlg.Destroy()
             return False
 
+        # Destinataires des notifications de réservation : toutes les adresses
+        # retenues, sans boîte de choix (CONNECTHYS-MAIL-MULTI-01). L'éditeur
+        # d'emails les présente préremplies : l'opérateur garde la main.
+        listeAdresses = []
+        if _NotificationMulti(self.track):
+            try:
+                selection = UTILS_Envoi_email.AdressesNotificationFamille(self.track.IDfamille)
+            except Exception as err:
+                dlg = wx.MessageDialog(self, _(u"Les adresses de la famille n'ont pas pu être lues :\n%s\n\nAucun email n'a été envoyé.") % err,
+                                       _(u"Envoi de l'Email"), wx.OK | wx.ICON_ERROR)
+                dlg.ShowModal()
+                dlg.Destroy()
+                return False
+            exclusions = UTILS_Envoi_email.TexteExclusionsNotification(selection["exclues"])
+            for texte in exclusions:
+                self.track.EcritLog(_(u"Adresse non retenue pour la notification : %s") % texte)
+            listeAdresses = [element["adresse"] for element in selection["adresses"]]
+            if len(listeAdresses) == 0:
+                detail = (u"\n\n" + u"\n".join(exclusions)) if exclusions else u""
+                dlg = wx.MessageDialog(self, _(u"Aucune adresse email valide n'est disponible pour notifier cette famille.%s\n\n"
+                                               u"Aucun email n'a été envoyé ; l'état de la demande n'est pas modifié.") % detail,
+                                       _(u"Envoi de l'Email"), wx.OK | wx.ICON_EXCLAMATION)
+                dlg.ShowModal()
+                dlg.Destroy()
+                return False
+
         # Envoi par Email
         if self.track.categorie == "reservations" :
             nomDoc = FonctionsPerso.GenerationNomDoc("RESERVATIONS", "pdf")
         else :
             nomDoc = False
 
-        resultat = UTILS_Envoi_email.EnvoiEmailFamille(parent=self, IDfamille=self.track.IDfamille, nomDoc=nomDoc, categorie=self.categorie_email, listeAdresses=[], visible=visible, log=self.track, CreationPDF=self.CreationPDF, IDmodele=IDmodele,
+        resultat = UTILS_Envoi_email.EnvoiEmailFamille(parent=self, IDfamille=self.track.IDfamille, nomDoc=nomDoc, categorie=self.categorie_email, listeAdresses=listeAdresses, visible=visible, log=self.track, CreationPDF=self.CreationPDF, IDmodele=IDmodele,
                                                        cle_suivi=UTILS_Envoi_email.CleSuiviDemande(getattr(self.track, "IDaction", None), "reponse"),
                                                        empreinte=UTILS_Emails_acceptes.EmpreinteDocument("reponse", IDmodele, self.ctrl_reponse.GetValue(), nomDoc != False))
 
@@ -1668,10 +1749,15 @@ class Dialog(wx.Dialog):
         # est affiché (visible=True, bouton "Editeur d'Emails"), DLG_Mailer
         # affiche déjà sa propre confirmation : on ne la double pas ici.
         if visible == False :
+            # Compte rendu par destinataire (notifications de réservation).
+            etat = _EtatNotificationDemande(self.track)
+            detail = _DetailNotification(etat)
+            if etat is not None:
+                self.MAJ_email_date()
             if resultat == True :
-                dlg = wx.MessageDialog(self, _(u"L'Email a été accepté par le serveur d'envoi.\n\nNoethys ne vérifie pas sa remise effective au destinataire."), _(u"Envoi de l'Email"), wx.OK | wx.ICON_INFORMATION)
+                dlg = wx.MessageDialog(self, _(u"L'Email a été accepté par le serveur d'envoi.\n\nNoethys ne vérifie pas sa remise effective au destinataire.") + detail, _(u"Envoi de l'Email"), wx.OK | wx.ICON_INFORMATION)
             else :
-                dlg = wx.MessageDialog(self, _(u"L'envoi de l'Email a échoué."), _(u"Envoi de l'Email"), wx.OK | wx.ICON_ERROR)
+                dlg = wx.MessageDialog(self, _(u"L'envoi de l'Email a échoué.") + detail, _(u"Envoi de l'Email"), wx.OK | wx.ICON_ERROR)
             dlg.ShowModal()
             dlg.Destroy()
 

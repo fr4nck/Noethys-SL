@@ -252,10 +252,23 @@ class SuiviEtFinalisationTests(_BaseEnvoi):
         self.assertEqual(Suivis.LireSuivi(CLE).empreinte, "v2")
 
     def test_echec_d_ecriture_du_suivi_diagnostic_sans_faux_succes(self):
-        self.panne = r"INSERT\s+INTO\s+parametres"
+        # Panne APRÈS la transmission (l'écriture préalable « en cours » de
+        # CONNECTHYS-MAIL-MULTI-01 a réussi) : diagnostic, aucun faux succès.
+        _Transporteur.pendant_envoi = staticmethod(lambda: setattr(self, "panne", r"INSERT\s+INTO\s+parametres"))
         self.assertFalse(self.envoyer(acceptees={A}))
         self.panne = None
         self.assertTrue(any(u"Ne relancez pas" in l and A in l for l in self.journal.lignes))
+        # L'écriture préalable reste en place : A et B sont bloquées, jamais renvoyées.
+        _Transporteur.pendant_envoi = None
+        self.assertFalse(self.envoyer(acceptees={A, B}))
+        self.assertEqual(self.destinataires(), [A, B])
+
+    def test_ecriture_prealable_impossible_aucun_envoi(self):
+        self.panne = r"INSERT\s+INTO\s+parametres"
+        self.assertFalse(self.envoyer(acceptees={A, B}))
+        self.panne = None
+        self.assertEqual(self.destinataires(), [])
+        self.assertTrue(any(u"aucun envoi" in l for l in self.journal.lignes))
 
     def test_incertitude_journalisee_et_conservee(self):
         self.assertFalse(self.envoyer(acceptees={A}, incertaines={B}))

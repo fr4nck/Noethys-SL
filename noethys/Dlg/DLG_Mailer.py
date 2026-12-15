@@ -592,6 +592,21 @@ class Dialog(wx.Dialog):
                 return False
 
 
+    def _SignalerAcceptation(self, message):
+        """ Confirmations Connecthys (CONNECTHYS-MAIL-MULTI-01) : signale à
+        l'appelant, sur le fil wx, chaque message accepté par le serveur
+        d'envoi, AVANT le message suivant. Le suivi des adresses acceptées est
+        ainsi durable message par message : un arrêt du logiciel au milieu
+        d'un envoi à plusieurs destinataires ne provoque aucun renvoi. Une
+        erreur du rappel n'interrompt jamais l'envoi. """
+        rappel = getattr(self, "rappel_acceptation", None)
+        if rappel is None:
+            return
+        try:
+            rappel(message)
+        except Exception as err:
+            print("Suivi d'une acceptation indisponible : %s" % err)
+
     def _EnvoyerLotSmtpHorsUI(self, dictExp, messages, parent_progress):
         """Connecthys: SMTP hors wx, historique et dialogues exclusivement sur wx.
 
@@ -665,6 +680,7 @@ class Dialog(wx.Dialog):
 
                 if etat["succes"]:
                     self.listeSucces.append(message)
+                    self._SignalerAcceptation(message)
                     UTILS_Envoi_email._RetirerAnomalies(anomalies, message)
                     try:
                         self.MemorisationHistorique(
@@ -785,6 +801,7 @@ class Dialog(wx.Dialog):
                 premiere_tentative = False
                 if etat["succes"]:
                     self.listeSucces.append(message)
+                    self._SignalerAcceptation(message)
                     UTILS_Envoi_email._RetirerAnomalies(anomalies, message)
                     try:
                         # Jamais de DB ou de widgets wx depuis le worker réseau.

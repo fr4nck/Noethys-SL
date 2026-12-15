@@ -7,6 +7,8 @@ alimentée : le reçu était mémorisé même après un échec (caractérisé pa
 tests/test_audit_reseau_emails.py, audit phase 1)."""
 from __future__ import annotations
 
+import sys as _sys_garde, os as _os_garde; _sys_garde.path.insert(0, _os_garde.path.dirname(_os_garde.path.abspath(__file__)))
+import _garde_envois  # noqa: E402,F401  CONNECTHYS-MAIL-MULTI-01 : aucun envoi SMTP/Mailjet réel
 import sys
 import unittest
 from pathlib import Path

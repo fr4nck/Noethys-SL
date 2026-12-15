@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """#430 : contrat de controle avant impression et creation mail."""
+import sys as _sys_garde, os as _os_garde; _sys_garde.path.insert(0, _os_garde.path.dirname(_os_garde.path.abspath(__file__)))
+import _garde_envois  # noqa: E402,F401  CONNECTHYS-MAIL-MULTI-01 : aucun envoi SMTP/Mailjet réel
 import sys
 import unittest
 from pathlib import Path
