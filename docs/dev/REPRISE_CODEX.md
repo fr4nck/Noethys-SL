@@ -2,6 +2,15 @@
 
 ## Candidat RC12.1 (corrections de recette RC12) — GO de qualification finale, commits `wx` (17/12/2026)
 
+**État au 17/12/2026, 09:40 : qualification terminée, en attente du GO de publication.**
+
+- Candidat officiel `c7c70137` (run 50000423560, artefact 17092044569) : empreintes du Setup et du portable revérifiées OK.
+- Recette graphique finale rejouée proprement : F7, F10 et R2 rejoués. Écarts restants : lecture de l'outil (C4), méthode de l'outil (E1–E4), double-clic connu (F10).
+- C5 n'est **pas corrigé** : la réapparition du 17/12 est attribuée à un geste non humain de l'outil, et la cause initiale n'est pas établie.
+- Bilan et questions à la direction : `docs/dev/BILAN_FINAL_RC12_1_2026-12-17.md`.
+- Prochaine étape, après le GO seulement : publier la prerelease depuis le run 50000423560, puis faire un report qualifié vers `main` et `qt`. Rien n'est publié et rien n'est reporté à ce jour.
+- Preuves hors dépôt : `F:\Dev\Noethys-SL-qualif-bdd\recette-rc121\preuves-officiel-c7c70137` (manifeste `MANIFESTE_RC12_1_OFFICIEL_PREUVES.sha256`, 291 fichiers). REPRISE=PASS.
+
 **GO de la direction (17/12/2026)** : finaliser la qualification RC12.1, commiter sur `wx`, construire le candidat officiel par la CI existante, puis faire sa recette graphique finale. **Pas de publication** sans nouveau GO. Pas de report vers `main` ni `qt` avant la validation de `wx`.
 
 **Commits sur `wx`**, au-dessus de `b7fdd84f` (fast-forward) :
