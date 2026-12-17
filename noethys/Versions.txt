@@ -1,3 +1,15 @@
+Version Noethys SL 0.1.0 RC12.1 (17/12/2026) :
+
+- Connecthys : un refus explicite du serveur de messagerie (SMTP ou Mailjet) est un échec certain ; nouvelle tentative possible vers les seuls destinataires refusés.
+- Connecthys : une transmission réellement incertaine (coupure, délai dépassé, arrêt du logiciel) reste « à vérifier » et n'est jamais relancée automatiquement.
+- Connecthys : suivi des notifications conservé après fermeture de la demande ; un message identique déjà accepté n'est renvoyé qu'après confirmation explicite ; une réponse modifiée reste un nouvel envoi.
+- Connecthys : l'annulation du choix des adresses n'est plus présentée comme un échec d'envoi.
+- Réservations : un forçage hors capacité demande une confirmation explicite, est tracé dans l'historique et met à jour la réponse de la demande.
+- Adhésions : libellés complets pour les personnes morales, les sections associatives et les individus sans prénom.
+- Courriels : les champs de fusion sont remplacés pour les destinataires choisis dans l'éditeur ; un champ sans valeur est laissé vide.
+- Ergonomie : génération des factures, liste et fiche des demandes Connecthys adaptées aux petits écrans (1366×768 à 125 %) ; boutons Envoyer et Éditeur sans défilement ; colonnes « Adhésion à régulariser » et « Notification » plus visibles.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC12 (15/12/2026) :
 
 - Adhésions : contrôle commun à la facturation, à Connecthys et aux listes, participation par participation, à la date de chaque participation.
