@@ -1,5 +1,30 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## Candidat RC12.1 (corrections de recette RC12) — GO de qualification finale, commits `wx` (17/12/2026)
+
+**GO de la direction (17/12/2026)** : finaliser la qualification RC12.1, commiter sur `wx`, construire le candidat officiel par la CI existante, puis faire sa recette graphique finale. **Pas de publication** sans nouveau GO. Pas de report vers `main` ni `qt` avant la validation de `wx`.
+
+**Commits sur `wx`**, au-dessus de `b7fdd84f` (fast-forward) :
+1. `fix(wx)` : corrections RC12.1 (A1, persistance des notifications, C7, A3, A4, A5, ergonomie) et leurs tests ;
+2. `docs(wx)` : journaux de recette RC12 et RC12.1, plan de correction, rapport de qualification ;
+3. `build(wx)` : version `0.1.0-rc.12.1`, `Versions.txt`, note `docs/releases/noethys-sl-0.1.0-rc.12.1.md`. Le workflow existant `noethys-sl-rc12-windows.yml` est adapté à la RC12.1 (marqueur `[candidate rc12.1]`, tests `test_rc121_*`, aucun job de publication).
+
+**Qualification locale de l'arbre commité** :
+- suite SQLite : 3 613 exécutions. Seul `test_ui432g_lanceur_recette` échoue (21), à cause de la stratégie PowerShell `Restricted` du compte du poste, et de façon identique sur la RC12 gelée. Ce module est qualifié dans la CI Windows ;
+- MySQL 5.7.44 et MariaDB 11.8.6 : 216/216 sur chaque moteur (`qualif-mysql57-20261217-081708.log`, `qualif-mariadb118-20261217-081830.log`).
+
+**Ergonomie, qualification finale** : à 1366×768 en 125 %, deux défauts ont été constatés sur les vraies fenêtres, puis corrigés avec des tests qui échouent sans correctif :
+- la génération des factures, dont les boutons sortaient de la zone cliente ;
+- la liste des demandes, qui faisait 900×700.
+
+**Incident C5** (fiche masquée après « Réessayer ») : **non reproduit**, conservé comme incident ouvert, aucune correction.
+
+**Matrice** :
+- `wx` : correctifs RC12.1 **EN ATTENTE** de la CI et de la recette du candidat officiel ;
+- `main` et `qt` : **EN ATTENTE**, sans report avant la validation de `wx`.
+
+Détail : `docs/dev/RAPPORT_QUALIFICATION_RC12_1_2026-12-17.md` et `docs/dev/JOURNAL_RC12_1_2026-12-16.md`.
+
 ## Candidat RC12 (adhésions L0–L7, MAIL-MULTI-01) — GO de construction, push `wx` (15/12/2026)
 
 **GO de la direction** : poursuite de la qualification et construction du candidat Windows. Push sur `wx` autorisé, sans publication automatique. `main` et `qt` ne sont pas modifiés. Aucun déploiement en production, aucune publication officielle sans validation finale.
