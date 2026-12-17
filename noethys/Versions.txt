@@ -1,3 +1,9 @@
+Version Noethys SL 0.1.0 RC12.2 (17/12/2026) :
+
+- Réservations : une réservation en attente peut être confirmée manuellement, même sur une activité complète, sans confirmation supplémentaire ni mention « hors capacité » dans l'historique ; le traitement automatique continue de placer en attente selon la capacité.
+- Réservations : après une modification manuelle, la réponse de la demande Connecthys correspond aux réservations enregistrées.
+- Version interne Noethys 1.3.4.4 inchangée ; aucune migration SQL.
+
 Version Noethys SL 0.1.0 RC12.1 (17/12/2026) :
 
 - Connecthys : un refus explicite du serveur de messagerie (SMTP ou Mailjet) est un échec certain ; nouvelle tentative possible vers les seuls destinataires refusés.

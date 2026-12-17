@@ -1,4 +1,4 @@
-name: Noethys SL wx - candidat RC12 Windows (Setup + portable, RC12.1)
+name: Noethys SL wx - candidat RC12 Windows (Setup + portable, RC12.2)
 # Build de qualification RC12 uniquement (adhesions L0-L7, notifications
 # Connecthys multidestinataires MAIL-MULTI-01, compatibilite RC11.5).
 # Pas de tag, release, SMTP, base PMSL ni publication automatique : aucun job
@@ -25,7 +25,7 @@ permissions:
 # Une modification ordinaire de wx ne doit pas annuler un build de recette en cours.
 # Aucune permission de publication.
 concurrency:
-  group: noethys-sl-rc12-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[candidate rc12.1]') }}
+  group: noethys-sl-rc12-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[candidate rc12.2]') }}
   cancel-in-progress: true
 
 jobs:
@@ -33,8 +33,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/wx' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'push' && contains(github.event.head_commit.message, '[candidate rc12.1]')))
-    name: Construire Noethys SL wx 0.1.0 RC12.1 (candidat)
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[candidate rc12.2]')))
+    name: Construire Noethys SL wx 0.1.0 RC12.2 (candidat)
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
@@ -66,7 +66,7 @@ jobs:
         run: |
           python -m compileall -q noethys tests
           if ($LASTEXITCODE -ne 0) { throw 'Échec de compilation Python' }
-          python -c "import sys; sys.path.insert(0, 'noethys'); import Identite; assert (Identite.PRODUCT_NAME, Identite.PRODUCT_VERSION, Identite.PRODUCT_VERSION_DISPLAY) == ('Noethys SL', '0.1.0-rc.12.1', '0.1.0 RC12.1')"
+          python -c "import sys; sys.path.insert(0, 'noethys'); import Identite; assert (Identite.PRODUCT_NAME, Identite.PRODUCT_VERSION, Identite.PRODUCT_VERSION_DISPLAY) == ('Noethys SL', '0.1.0-rc.12.2', '0.1.0 RC12.2')"
           if ($LASTEXITCODE -ne 0) { throw 'Identité publique RC12 incohérente' }
           python -c "from PIL import Image; p='noethys/Static/Images/Interface/NoethysSL/Splashscreen_SL.png'; im=Image.open(p); assert im.size == (599, 239); im.verify()"
           if ($LASTEXITCODE -ne 0) { throw 'Splash Noethys SL invalide' }
@@ -139,6 +139,8 @@ jobs:
           tests.test_rc121_libelles_adhesions
           tests.test_rc121_fusion_courriels
           tests.test_rc121_ergonomie
+          tests.test_directive_utilisateur_maitre_a_bord
+          tests.test_vanilla_mailjet_email_confirmation
 
       - name: Contrats ciblés RC12 - AFAS septembre, adhésions, factures et communes
         run: >-
@@ -465,8 +467,9 @@ jobs:
           @(
             'Produit: Noethys SL'
             'Interface: wxPython'
-            'Version publique: 0.1.0-rc.12.1'
-            'RC12.1: refus SMTP/Mailjet = echec certain, renvoi cible ; suivi des notifications conserve, renvoi identique sur confirmation ; forcage hors capacite confirme et trace ; libelles A3 ; fusion A5 ; petits ecrans'
+            'Version publique: 0.1.0-rc.12.2'
+            'RC12.2: reprise manuelle attente -> reservation sans confirmation ni trace specifique (decision du 17/12/2026, directive utilisateur maitre a bord)'
+            'RC12.1 (repris): refus SMTP/Mailjet = echec certain, renvoi cible ; suivi des notifications conserve, renvoi identique sur confirmation ; libelles A3 ; fusion A5 ; petits ecrans'
             'Adhesions: controle commun facturation / Connecthys / listes, par participation et a sa date (L0-L7)'
             'Facturation: signalement nominatif persistant, adhesion de saison ou d''annee parametree, pas de 12 mois glissants, aucune facturation bloquee'
             'Facturation: cotisations non facturees conservees au changement d''annee, anciennes integrables sur choix explicite'
@@ -474,7 +477,7 @@ jobs:
             'Connecthys: suivi des notifications distinct, renvoi aux seuls echecs, envoi interrompu a verifier sans renvoi, verrou deux postes'
             'Compatibilite: historique dans des categories connues de la RC11.5 ; suivi JSON v2 lisible par la RC11.5'
             'Limite: aucune restriction de communication propre a un responsable legal n''existe dans Noethys ; voir les notes de version'
-            'Details: Versions.txt et docs/releases/noethys-sl-0.1.0-rc.12.1.md'
+            'Details: Versions.txt et docs/releases/noethys-sl-0.1.0-rc.12.2.md'
             'Qualification: candidat de recette - tests cibles obligatoires ; publication officielle soumise a la recette Windows et a validation finale'
           'Version interne: 1.3.4.4 ; aucune migration'
             "Commit: $env:GITHUB_SHA"
@@ -533,10 +536,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Échec installation Inno Setup ($LASTEXITCODE)" }
           }
           if (-not (Test-Path $iscc)) { throw 'ISCC.exe introuvable' }
-          & $iscc '/DMyAppVersion=0.1.0-rc.12.1' 'packaging\vanilla-installer.iss'
+          & $iscc '/DMyAppVersion=0.1.0-rc.12.2' 'packaging\vanilla-installer.iss'
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué : $LASTEXITCODE" }
           if (-not (Test-Path 'installer-output/Noethys-Vanilla-Setup.exe')) { throw 'Setup absent' }
-          Copy-Item 'installer-output/Noethys-Vanilla-Setup.exe' 'windows-output/Noethys-SL-0.1.0-rc.12.1-Setup.exe'
+          Copy-Item 'installer-output/Noethys-Vanilla-Setup.exe' 'windows-output/Noethys-SL-0.1.0-rc.12.2-Setup.exe'
 
       - name: UI-432K - installer le Setup et qualifier le PDF spawn reel avant publication
         timeout-minutes: 7
@@ -597,7 +600,7 @@ jobs:
           New-Item -ItemType Directory -Path 'dist/Noethys/Portable' -Force | Out-Null
           Copy-Item 'packaging/portable/README.txt' 'dist/Noethys/Portable/README.txt' -ErrorAction Stop
           Add-Content -Path 'dist/Noethys/BUILD-INFO.txt' -Value 'Portable mode: enabled (Portable/)'
-          $zip = 'windows-output/Noethys-SL-0.1.0-rc.12.1-Windows-portable.zip'
+          $zip = 'windows-output/Noethys-SL-0.1.0-rc.12.2-Windows-portable.zip'
           Compress-Archive -Path 'dist/Noethys/*' -DestinationPath $zip -ErrorAction Stop
           if (-not (Test-Path $zip) -or (Get-Item $zip).Length -eq 0) {
             throw 'Archive portable absente ou vide'
@@ -621,7 +624,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Noethys-SL-0.1.0-rc.12.1-diagnostics-demarrage
+          name: Noethys-SL-0.1.0-rc.12.2-diagnostics-demarrage
           path: |
             ${{ runner.temp }}/diagnostics-demarrage/*
             ${{ runner.temp }}/connecthys-rc12-installe/*
@@ -646,15 +649,15 @@ jobs:
         shell: pwsh
         run: |
           $expected = @(
-            'windows-output/Noethys-SL-0.1.0-rc.12.1-Setup.exe'
-            'windows-output/Noethys-SL-0.1.0-rc.12.1-Windows-portable.zip'
+            'windows-output/Noethys-SL-0.1.0-rc.12.2-Setup.exe'
+            'windows-output/Noethys-SL-0.1.0-rc.12.2-Windows-portable.zip'
             'windows-output/SHA256SUMS.txt'
-            'docs/releases/noethys-sl-0.1.0-rc.12.1.md'
+            'docs/releases/noethys-sl-0.1.0-rc.12.2.md'
           )
           foreach ($path in $expected) {
             if (-not (Test-Path -LiteralPath $path)) { throw "Fichier RC12 absent : $path" }
           }
-          python -c "import sys; sys.path.insert(0, 'noethys'); import Identite; assert Identite.PRODUCT_VERSION == '0.1.0-rc.12.1'; assert Identite.PRODUCT_VERSION_DISPLAY == '0.1.0 RC12.1'"
+          python -c "import sys; sys.path.insert(0, 'noethys'); import Identite; assert Identite.PRODUCT_VERSION == '0.1.0-rc.12.2'; assert Identite.PRODUCT_VERSION_DISPLAY == '0.1.0 RC12.2'"
           if ($LASTEXITCODE -ne 0) { throw 'Identite RC12 incoherente' }
           if ($env:GITHUB_REF_NAME -ne 'wx') { throw 'RC12 doit provenir de wx' }
           # Controler les deux hashes et le SHA interne du portable avant upload.
@@ -667,20 +670,20 @@ jobs:
             }
           }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path 'windows-output/Noethys-SL-0.1.0-rc.12.1-Windows-portable.zip').Path)
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path 'windows-output/Noethys-SL-0.1.0-rc.12.2-Windows-portable.zip').Path)
           try {
             $entree = $archive.GetEntry('BUILD-INFO.txt')
             if ($null -eq $entree) { throw 'Provenance absente du portable' }
             $lecteur = [IO.StreamReader]::new($entree.Open())
             try { $info = $lecteur.ReadToEnd() } finally { $lecteur.Dispose() }
-            if (-not $info.Contains("Commit: $env:GITHUB_SHA") -or -not $info.Contains('Version publique: 0.1.0-rc.12.1')) {
+            if (-not $info.Contains("Commit: $env:GITHUB_SHA") -or -not $info.Contains('Version publique: 0.1.0-rc.12.2')) {
               throw 'SHA ou version du portable incoherent'
             }
           }
           finally { $archive.Dispose() }
           Copy-Item 'dist/Noethys/BUILD-INFO.txt' 'windows-output/BUILD-INFO.txt'
           [ordered]@{
-            version = '0.1.0-rc.12.1'
+            version = '0.1.0-rc.12.2'
             internal_version = '1.3.4.4'
             source_sha = $env:GITHUB_SHA
             branch = $env:GITHUB_REF_NAME
@@ -688,12 +691,12 @@ jobs:
             verdict = 'candidat_technique_pour_recette_isolee'
             production_authorized = $false
             gates = @('regressions_source', 'adhesions_l0_l7', 'mail_multi_01', 'compat_rc115_historique', 'mysql57_fictif', 'concurrence_deux_processus', 'data_documents_blob', 'setup_installe_pdf', 'setup_installe_connecthys', 'connecthys_affichage_source', 'fermeture_normale_sans_processus_residuel', 'portable_deux_demarrages', 'provenance_sha256')
-          } | ConvertTo-Json -Depth 4 | Set-Content 'windows-output/QUALIFICATION-RC12.1.json' -Encoding UTF8
+          } | ConvertTo-Json -Depth 4 | Set-Content 'windows-output/QUALIFICATION-RC12.2.json' -Encoding UTF8
 
       - name: Conserver les artefacts du candidat RC12
         uses: actions/upload-artifact@v7
         with:
-          name: Noethys-SL-0.1.0-rc.12.1-Windows-candidat
+          name: Noethys-SL-0.1.0-rc.12.2-Windows-candidat
           path: windows-output/*
           if-no-files-found: error
           retention-days: 30
