@@ -1,6 +1,6 @@
 # Qualification ciblée — retrait de la confirmation A4 (décision « Réservations » du 17/12/2026)
 
-**Statut : candidat `0.1.0-rc.12.2` construit et recetté (§ 6) — en attente de l'accord de la direction avant toute publication.** Le correctif est sur `wx` @ `55b816fd`. **Aucun candidat n'est construit et rien n'est publié.** La prerelease `noethys-sl-0.1.0-rc.12.1` (`3b7742fd`) reste inchangée.
+**Statut : `0.1.0-rc.12.2` publiée en prerelease le 17/12/2026 (§ 7).** Le correctif est sur `wx` @ `55b816fd`. **Aucun candidat n'est construit et rien n'est publié.** La prerelease `noethys-sl-0.1.0-rc.12.1` (`3b7742fd`) reste inchangée.
 
 Références :
 - [décision fonctionnelle permanente](../governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md) ;
@@ -91,4 +91,12 @@ Les preuves des autres parcours (C1, C4, cas incertain) sur `3b7742fd` restent v
 - **Non joué graphiquement** : la saisie d'une *nouvelle* consommation sur une unité complète avec « Blocage si complet ». Ce code n'est pas modifié (point 6) ; le test `test_parametre_historique_blocage_si_complet_inchange` en garde la valeur par défaut.
 - Capture SMTP arrêtée, Noethys fermé, aucun courriel réel.
 
-**Publication : aucune.** La prerelease `noethys-sl-0.1.0-rc.12.1` est inchangée. REPRISE=PASS (artefact, preuves et manifeste sur disque persistant).
+À la date du bilan, la prerelease `noethys-sl-0.1.0-rc.12.1` est inchangée. REPRISE=PASS (artefact, preuves et manifeste sur disque persistant).
+
+## 7. Publication
+
+**Publication du 17/12/2026 (accord de la direction)** : prerelease GitHub `noethys-sl-0.1.0-rc.12.2` (https://github.com/fr4nck/Noethys-SL/releases/tag/noethys-sl-0.1.0-rc.12.2), tag sur `1e17e1f2`.
+- Fichiers publiés exclusivement depuis le run 50036935542 : Setup, ZIP portable, `SHA256SUMS.txt`, `QUALIFICATION-RC12.2.json`, `BUILD-INFO.txt`.
+- Empreintes vérifiées avant publication (retéléchargement du run, identique au candidat recetté) et après publication (téléchargement depuis la release et empreintes GitHub) : Setup `31350fe4…9faf0`, ZIP `10b8b98a…de4ab`.
+- Aucun workflow déclenché par la publication ; aucun déploiement en production. La prerelease RC12.1 reste en ligne, inchangée.
+- Copies locales : `F:\Dev\Noethys-SL-qualif-bdd\publication-rc122-1e17e1f2\`.

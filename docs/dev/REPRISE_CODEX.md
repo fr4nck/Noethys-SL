@@ -1,5 +1,16 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## RC12.2 publiée en prerelease (17/12/2026)
+
+- Décision fonctionnelle permanente « Réservations » (`docs/governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md`) : retrait de la confirmation A4, correctif `55b816fd`, test Mailjet aligné `5acf9354`.
+- Candidat `1e17e1f2` (run 50036935542), recette C8 et V4-C8 OK ; bilan `docs/dev/QUALIFICATION_A4_RETRAIT_2026-12-17.md`.
+**Publication du 17/12/2026 (accord de la direction)** : prerelease GitHub `noethys-sl-0.1.0-rc.12.2` (https://github.com/fr4nck/Noethys-SL/releases/tag/noethys-sl-0.1.0-rc.12.2), tag sur `1e17e1f2`.
+- Fichiers publiés exclusivement depuis le run 50036935542 : Setup, ZIP portable, `SHA256SUMS.txt`, `QUALIFICATION-RC12.2.json`, `BUILD-INFO.txt`.
+- Empreintes vérifiées avant publication (retéléchargement du run, identique au candidat recetté) et après publication (téléchargement depuis la release et empreintes GitHub) : Setup `31350fe4…9faf0`, ZIP `10b8b98a…de4ab`.
+- Aucun workflow déclenché par la publication ; aucun déploiement en production. La prerelease RC12.1 reste en ligne, inchangée.
+- Copies locales : `F:\Dev\Noethys-SL-qualif-bdd\publication-rc122-1e17e1f2\`.
+- `main` et `qt` non modifiés ; la directive et la décision restent à reporter lors de la convergence (`PLAN_CONVERGENCE_RC12_1_MAIN_QT_2026-12-17.md`). Écarts E3 à E6 de la directive en attente de décision.
+
 ## Directive permanente « L'utilisateur est maître à bord » (17/12/2026)
 
 - Inscrite dans `AGENTS.md`, dans `docs/governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md`, et référencée dans `docs/index.md` et `PROJECT_STRATEGY.md`. Elle ne peut être modifiée qu'avec l'accord explicite de Franck.
