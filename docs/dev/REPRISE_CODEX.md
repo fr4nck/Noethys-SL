@@ -1,5 +1,12 @@
 # Reprise du chantier Noethys-SL — état au 08/10/2026
 
+## Directive permanente « L'utilisateur est maître à bord » (17/12/2026)
+
+- Inscrite dans `AGENTS.md`, dans `docs/governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md`, et référencée dans `docs/index.md` et `PROJECT_STRATEGY.md`. Elle ne peut être modifiée qu'avec l'accord explicite de Franck.
+- Inventaire : `docs/dev/DIRECTIVE_UTILISATEUR_INVENTAIRE_2026-12-17.md`, 7 écarts (E1 à E7). E1 = A4 de la RC12.1 : confirmation Non par défaut et trace « hors capacité ».
+- Correction E1 et tests de non-régression **préparés, non appliqués** : `docs/dev/directive_utilisateur/A4_retrait_confirmation_et_tests.patch`. Aucun code modifié ; prerelease RC12.1 inchangée.
+- `main` et `qt` ne sont pas modifiés. Prochaine étape : GO de Franck et ses décisions sur E2 à E6.
+
 ## Candidat RC12.1 (corrections de recette RC12) — GO de qualification finale, commits `wx` (17/12/2026)
 
 **PUBLIÉ le 17/12/2026 (GO de la direction) : prerelease GitHub `noethys-sl-0.1.0-rc.12.1`.**

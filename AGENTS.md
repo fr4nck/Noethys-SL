@@ -3,6 +3,25 @@
 **Règle transversale AGT-015 (22/11/2026) — reprise après coupure :** tout jalon qualifié doit conserver ses entrées, artefacts indispensables et preuves dans des emplacements persistants autorisés, sans dépendre exclusivement de `/tmp`, `tmpfs`, `%TEMP%` ou d'une session éphémère. Vérifier la reprise sans opération destructive et consigner `REPRISE=PASS` ou `REPRISE=BLOCKED`. Ne déplacer, copier ou publier aucune donnée privée sans autorisation. [Texte normatif PMSL-Arch](https://github.com/fr4nck/PMSL-Arch/blob/main/docs/GOUVERNANCE_AGENTS_OBJECTIFS.md#agt-015--durabilité-des-jalons-et-reprise-après-coupure).
 
 
+## DIRECTIVE PERMANENTE — L'UTILISATEUR EST MAÎTRE À BORD (17/12/2026)
+
+Directive de Franck, directeur du projet. Texte de référence : [`docs/governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md`](docs/governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md). Elle prévaut sur toute règle, recommandation ergonomique ou technique contraire de ce fichier, sous réserve des obligations légales et des contrôles de sécurité indispensables à l'intégrité des données. **Aucun agent ne peut la modifier, l'affaiblir ou la supprimer sans l'autorisation explicite de Franck.**
+
+PRINCIPE FONDAMENTAL : L'UTILISATEUR EST MAÎTRE À BORD.
+
+1. Le logiciel est au service de l'utilisateur, jamais l'inverse.
+2. Un utilisateur habilité conserve la maîtrise de ses décisions et de ses opérations.
+3. Les capacités, seuils et paramètres organisationnels sont des informations d'aide à la décision, pas des interdictions imposées à l'utilisateur.
+4. Les opérations manuelles volontaires ne doivent pas être bloquées, soumises à des confirmations supplémentaires ou à des justifications obligatoires au seul motif qu'elles dépassent un seuil organisationnel.
+5. Les automatismes continuent de respecter les règles et paramètres configurés.
+6. Le logiciel peut informer clairement l'utilisateur d'une situation inhabituelle, mais ne doit pas lui imposer une décision.
+7. La traçabilité normale des opérations est conservée, sans instaurer de mécanismes de surveillance ou de justification supplémentaires.
+8. Ce principe s'applique à toutes les interfaces, notamment wx et Qt, ainsi qu'aux développements futurs.
+9. Toute proposition susceptible de restreindre l'autonomie de l'utilisateur doit être présentée à Franck avant son implémentation.
+10. Aucun développeur, agent IA ou outil automatisé n'est autorisé à modifier cette règle sans son accord explicite.
+
+Toute modification de cette directive nécessite une autorisation explicite de Franck.
+
 ## Branches canoniques (décision du 09/10/2026)
 
 **Aucune création de branche supplémentaire.** Les trois branches de développement retenues sont :
@@ -16,6 +35,8 @@ Travailler directement sur la branche existante pertinente, en commits traçable
 
 
 ## Principe prioritaire et permanent : decision humaine sur les reservations (16/11/2026)
+
+> **Précisé par la directive du 17/12/2026 (ci-dessus), qui prévaut.** Dans ce principe, « signalement » s'entend comme une information non bloquante. Le forçage manuel hors capacité ne donne lieu à **aucune confirmation supplémentaire, justification ni trace spécifique** : seule la traçabilité normale des opérations s'applique (points 4, 6 et 7). La mention « avec signalement et historique » ci-dessous est à lire dans ce sens ; elle n'est pas réécrite ici sans l'accord de Franck.
 
 **Le logiciel assiste, l'operateur habilite decide.** Une demande Connecthys doit pouvoir etre acceptee, refusee ou corrigee manuellement par un utilisateur autorise, y compris avec zero place libre ou capacite parametree depassee. Les controles de remplissage sont des avertissements, jamais des verrous de la decision humaine.
 

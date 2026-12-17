@@ -1,5 +1,7 @@
 # Vanilla — politique de maintenance
 
+> **Directive permanente prioritaire (17/12/2026)** — [L'utilisateur est maître à bord](DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md). Elle prévaut sur toute orientation de ce document qui la contredirait. Modification uniquement avec l'accord explicite de Franck.
+
 Cette branche est la ligne **Vanilla** du fork `fr4nck/Noethys`.
 
 Branche : `maintenance/vanilla`

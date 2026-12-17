@@ -17,6 +17,10 @@ les trois branches, sécurité des données) sont dans `AGENTS.md`, à la racine
 du dépôt. L'état détaillé des branches, des reprises et des décisions est
 tenu dans [Reprise et état des branches](dev/REPRISE_CODEX.md).
 
+## Directive permanente
+
+**L'utilisateur est maître à bord** (17/12/2026) : les seuils et capacités informent, mais ne bloquent ni ne conditionnent jamais une opération manuelle volontaire. Voir [la directive](governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md) ; elle ne peut être modifiée qu'avec l'accord explicite de Franck.
+
 ## Points d'entrée
 
 - **Exploitation** : [récupération d'un dump SQL](exploitation/RECUPERATION_DUMP_SQL.md),
