@@ -2,7 +2,15 @@
 
 ## Candidat RC12.1 (corrections de recette RC12) — GO de qualification finale, commits `wx` (17/12/2026)
 
-**État au 17/12/2026, 10:20 : candidat de remplacement `3b7742fd` qualifié ; en attente de l'accord final de publication.**
+**PUBLIÉ le 17/12/2026 (GO de la direction) : prerelease GitHub `noethys-sl-0.1.0-rc.12.1`.**
+
+- Tag sur `3b7742fd65f291fc750ad607c441b7902e19310e`, binaires promus sans reconstruction depuis le run 50012680284.
+- Fichiers publiés : Setup `6ca07804…e157`, ZIP portable `77bf69a9…e72d`, `SHA256SUMS.txt`, `QUALIFICATION-RC12.1.json`, `BUILD-INFO.txt`.
+- Empreintes vérifiées avant publication, puis sur les fichiers téléchargés depuis la release. Les empreintes affichées par GitHub sont identiques.
+- Aucun artefact de `c7c70137` ni aucune construction locale n'est publié. Aucun workflow ne s'est déclenché sur la release, et rien n'est déployé en production.
+- Convergence : plan dans `docs/dev/PLAN_CONVERGENCE_RC12_1_MAIN_QT_2026-12-17.md`. `main` (`8e60674f`) et `qt` (`ea441d12`) ne sont pas modifiés ; des décisions de la direction sont attendues (§ 5 du plan).
+
+*Historique :* **État au 17/12/2026, 10:20 : candidat de remplacement `3b7742fd` qualifié ; en attente de l'accord final de publication.**
 
 - Décision de la direction : un envoi réussi est silencieux, et seuls les envois non aboutis sont signalés, sans citer les adresses acceptées. Commits `be37e989` et `3b7742fd` sur `wx`, en fast-forward.
 - Candidat : run 50012680284. Setup `6ca07804…e157` ; portable `77bf69a9…e72d`. Empreintes vérifiées.
