@@ -599,6 +599,33 @@ class EcranDemandeTests(unittest.TestCase):
         self.assertNotIn(A, texte)
         self.assertEqual(self.D._DetailNotification(Suivis.EtatNotification(Suivis.Suivi([A, B], [], None, True))), u"")
 
+    def test_compte_rendu_de_lot_sans_editeur_n_enumere_pas_les_acceptees(self):
+        # RC12.1 (décision du 17/12/2026)
+        capture = {}
+
+        class _Boite(object):
+            def __init__(self, parent, titre=u"", introduction=u"", detail=u"", **kw):
+                capture.setdefault("details", []).append(introduction + u"\n" + detail)
+
+            def ShowModal(self):
+                return 0
+
+            def Destroy(self):
+                pass
+
+        def message(adresse):
+            return SimpleNamespace(GetLabelDestinataires=lambda: adresse)
+        messagerie = SimpleNamespace(LIBELLE_SERVICE=u"SMTP")
+        with mock.patch.object(UTILS_Envoi_email.DLG_Messagebox, "Dialog", _Boite):
+            for visible in (False, True):
+                UTILS_Envoi_email._AfficherCompteRendu(messagerie, [message(A), message(B)], [message(A)],
+                                                       [(message(B), u"refus")], [], visible)
+        sans_editeur, avec_editeur = capture["details"]
+        self.assertIn(B, sans_editeur)
+        self.assertNotIn(A, sans_editeur)
+        self.assertIn(u"1 Email(s) accepté(s)", sans_editeur)
+        self.assertIn(A, avec_editeur)  # éditeur affiché : comportement inchangé
+
     def test_succes_silencieux_echec_signale(self):
         # RC12.1 (décision du 17/12/2026) : aucune boîte après un envoi réussi ; une boîte d'erreur après un échec.
         retour, _, modale = self.envoyer(self.fausse_dialog(), self.selection([A, B]), resultat=True)

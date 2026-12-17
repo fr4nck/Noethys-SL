@@ -1299,7 +1299,10 @@ def _AfficherCompteRendu(messagerie, messages, listeSucces, listeAnomalies, list
         lignes.append(_(u"Non tentés (envoi arrêté) :"))
         for message in listeNonTentes:
             lignes.append(u"- %s" % _TexteUtf8(message.GetLabelDestinataires()))
-    if listeSucces:
+    # RC12.1 (décision du 17/12/2026) : sans éditeur (notifications Connecthys,
+    # afficher_confirmation_envoi=False), les adresses déjà acceptées ne sont
+    # pas énumérées ; seul leur nombre figure dans l'introduction.
+    if listeSucces and afficher_confirmation_envoi:
         lignes.append(_(u"Acceptés par %s :") % service)
         for message in listeSucces:
             lignes.append(u"- %s" % _TexteUtf8(message.GetLabelDestinataires()))
