@@ -26,7 +26,7 @@ Sans changement : le traitement automatique (mise en attente), le recalcul de la
 | Nouveaux tests avec le correctif | 9/9 OK |
 | Tests voisins (Connecthys, RC12.1, grille, portail, directive) | 507 tests OK (69 ignorés : wx ou MySQL absents pour certains) |
 | Suite SQLite complète (3620 tests) | voir § 5 |
-| CI rapide, Connecthys isolée sur `55b816fd` | voir § 5 |
+| CI rapide sur `5acf9354` | run 50033312125 : **success** (le run de `55b816fd` a été annulé, remplacé par le push suivant) |
 | MySQL 5.7.44 et MariaDB 11.8.6 | non requis par le correctif (aucun SQL modifié) ; à rejouer avec la construction du candidat |
 
 ## 3. Recette graphique, à jouer sur le futur candidat officiel
@@ -57,5 +57,5 @@ Les preuves des autres parcours (C1, C4, cas incertain) sur `3b7742fd` restent v
   - le binaire publié se comporte conformément à la décision ; seul ce test n'avait pas été mis à jour ;
   - la CI du candidat ne lance pas ce module (elle lance une liste ciblée de modules), et mes contrôles locaux de `be37e989` ne couvraient que des modules ciblés : l'écart n'a donc pas été vu avant la publication ;
   - **correction** : le test vérifie désormais l'absence de boîte après un succès, en gardant la boîte d'échec et la mémorisation de la date (10/10 OK).
-- Après la correction : à revérifier par une nouvelle exécution de la suite complète (§ 5 bis).
+- **Suite complète sur `5acf9354`** (`suite-complete-sqlite-5acf9354.log`) : 3620 tests ; il ne reste que les 21 échecs d'environnement connus de `test_ui432g_lanceur_recette`, identiques à la référence. **Aucune régression.**
 - Arrêt du processus Python à la fermeture après la fin de la suite (segfault de nettoyage wx) : les résultats étaient déjà écrits.
