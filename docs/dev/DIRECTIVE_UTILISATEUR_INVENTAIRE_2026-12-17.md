@@ -6,6 +6,11 @@ Référence : [`docs/governance/DIRECTIVE_UTILISATEUR_MAITRE_A_BORD.md`](../gove
 
 Relevé sur `wx` @ `ab3a278c`, avec une lecture de `main` @ `8e60674f` et `qt` @ `ea441d12`.
 
+> **Mise à jour du 17/12/2026 — décision fonctionnelle « Réservations » de Franck** ([texte](../governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md)) :
+> - **E1 appliqué sur `wx`** : la grille revient au code d'avant A4 ; 3 tests fonctionnels sont ajoutés.
+> - **E2 tranché** : l'option historique « Blocage si complet » et sa valeur par défaut sont conservées (point 6).
+> - E3 à E6 restent en attente de décision.
+
 ## 1. Écarts constatés
 
 | # | Endroit | Comportement actuel | Points de la directive | Origine | Proposition |

@@ -5700,18 +5700,6 @@ class CTRL(gridlib.Grid, glr.GridWithLabelRenderersMixin):
                             "action" : texte,
                             })
 
-        # RC12.1 (A4) : trace durable de chaque réservation confirmée hors capacité
-        for decision in getattr(self, "decisions_hors_capacite", []) or []:
-            listeAjoutsHistorique.append({
-                "IDfamille" : decision["IDfamille"],
-                "IDindividu" : decision["IDindividu"],
-                "IDcategorie" : 29,
-                "action" : _(u"Réservation confirmée hors capacité : %s du %s (%s)") % (
-                    decision["unite"], u"%s/%s/%s" % (str(decision["date"])[8:10], str(decision["date"])[5:7], str(decision["date"])[0:4]),
-                    decision["detail"]),
-                })
-        self.decisions_hors_capacite = []
-
         if len(listeAjoutsHistorique) > 0 :
             UTILS_Historique.InsertActions(listeAjoutsHistorique, DB=DB)
 

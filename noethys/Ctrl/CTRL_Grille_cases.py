@@ -155,51 +155,6 @@ class DLG_Saisie_memo(wx.Dialog):
         self.EndModal(wx.ID_OK)
 
 
-def ConfirmerHorsCapacite(case, ancienEtat, nouvelEtat, IDfamille=None):
-    """RC12.1 (A4) : passage en réservation (ou présence) d'une consommation
-    alors qu'il ne reste aucune place. Le contrôle de remplissage est un
-    avertissement, jamais un verrou (principe du 16/11/2026) : l'opérateur
-    habilité peut confirmer, de façon EXPLICITE (Non par défaut). La décision
-    est mémorisée sur la grille puis tracée dans l'historique à
-    l'enregistrement (CTRL_Grille.Sauvegarde)."""
-    if nouvelEtat not in ("reservation", "present") or ancienEtat in ("reservation", "present"):
-        return True
-    try:
-        complet = not case.HasPlaceDisponible()
-    except Exception:
-        complet = False
-    if not complet:
-        return True
-    details = []
-    try:
-        for infos in (case.GetInfosPlaces() or {}).values():
-            maxi = infos.get("nbrePlacesInitial")
-            if maxi:
-                details.append(_(u"%d place(s) au maximum, %d déjà prise(s)") % (
-                    maxi, maxi - (infos.get("nbrePlacesRestantes") or 0)))
-    except Exception:
-        pass
-    detail = u" ; ".join(details) or _(u"aucune place disponible")
-    try:
-        nom_unite = case.grid.dictUnites[case.IDunite]["nom"]
-    except Exception:
-        nom_unite = u""
-    dlg = wx.MessageDialog(case.grid, _(u"Capacité dépassée : %s le %s (%s).\n\n"
-                                        u"Confirmez-vous la réservation HORS CAPACITÉ ?\n"
-                                        u"Cette décision sera tracée dans l'historique.") % (
-                               nom_unite, UTILS_Dates.DateDDEnFr(case.date), detail),
-                           _(u"Dépassement de capacité"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING)
-    confirme = dlg.ShowModal() == wx.ID_YES
-    dlg.Destroy()
-    if confirme:
-        if not hasattr(case.grid, "decisions_hors_capacite"):
-            case.grid.decisions_hors_capacite = []
-        case.grid.decisions_hors_capacite.append({
-            "IDfamille": IDfamille if IDfamille is not None else getattr(case, "IDfamille", None),
-            "IDindividu": case.IDindividu, "date": case.date, "unite": nom_unite, "detail": detail})
-    return confirme
-
-
 class CaseSeparationDate():
     def __init__(self, ligne, grid, numLigne=None, numColonne=None, couleurFond=(255, 255, 255)):
         self.typeCase = "date"
@@ -1753,9 +1708,9 @@ class CaseStandard(Case):
                     dlg.Destroy()
                     return False
         
-        # RC12.1 (A4) : confirmation explicite d'un forçage hors capacité
-        if ConfirmerHorsCapacite(self, ancienEtat, etat) == False :
-            return False
+        # Directive « l'utilisateur est maître à bord » (17/12/2026) : une
+        # opération manuelle hors capacité n'est ni bloquée, ni soumise à
+        # confirmation, ni tracée spécifiquement (A4 de la RC12.1 retiré).
 
         # Modifier état
         self.etat = etat
@@ -2110,9 +2065,9 @@ class CaseMultihoraires(Case):
                     dlg.Destroy()
                     return False
 
-        # RC12.1 (A4) : confirmation explicite d'un forçage hors capacité
-        if ConfirmerHorsCapacite(self, ancienEtat, etat) == False :
-            return False
+        # Directive « l'utilisateur est maître à bord » (17/12/2026) : une
+        # opération manuelle hors capacité n'est ni bloquée, ni soumise à
+        # confirmation, ni tracée spécifiquement (A4 de la RC12.1 retiré).
 
         barre = conso.barre
         barre.conso.etat = etat

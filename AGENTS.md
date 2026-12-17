@@ -22,6 +22,17 @@ PRINCIPE FONDAMENTAL : L'UTILISATEUR EST MAÎTRE À BORD.
 
 Toute modification de cette directive nécessite une autorisation explicite de Franck.
 
+## Décision fonctionnelle permanente — réservations et capacité (17/12/2026)
+
+Décision de Franck, modifiable uniquement avec son accord explicite. Texte complet : [`docs/governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md`](docs/governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md).
+
+- Conserver le comportement historique de Noethys : quand l'activité est complète, le traitement automatique place les nouvelles réservations en attente.
+- L'utilisateur reprend manuellement une réservation en attente et la confirme, même capacité atteinte ou dépassée, **sans aucune confirmation supplémentaire introduite par Noethys-SL**.
+- Traçabilité historique normale seulement : ni justification obligatoire ni mention spécifique « hors capacité ».
+- Après modification manuelle, les états affichés et les réponses Connecthys correspondent aux réservations réellement enregistrées.
+- Ne pas modifier les paramètres historiques de Noethys ni leurs valeurs par défaut (par exemple « Blocage si complet ») sans autorisation explicite.
+- Garde-fous : `tests/test_directive_utilisateur_maitre_a_bord.py`, `tests/test_rc121_hors_capacite.py`.
+
 ## Branches canoniques (décision du 09/10/2026)
 
 **Aucune création de branche supplémentaire.** Les trois branches de développement retenues sont :

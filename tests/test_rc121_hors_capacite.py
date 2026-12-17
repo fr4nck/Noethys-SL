@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""RC12.1 (A4) — forçage hors capacité : confirmation explicite (Non par défaut), décision tracée,
-forçage toujours possible pour l'opérateur, réponse de la demande recalculée sur la grille enregistrée.
+"""RC12.1 (A4) — réponse de la demande recalculée sur la grille enregistrée après une correction manuelle.
+La confirmation et la trace spécifiques du forçage hors capacité ont été retirées (directive « l'utilisateur
+est maître à bord » du 17/12/2026) : voir tests/test_directive_utilisateur_maitre_a_bord.py.
 wx simulé ; base SQLite fictive ; garde réseau."""
 import sys as _sys_garde, os as _os_garde; _sys_garde.path.insert(0, _os_garde.path.dirname(_os_garde.path.abspath(__file__)))
 import _garde_reseau  # noqa: E402,F401
@@ -21,66 +22,6 @@ except Exception:  # pragma: no cover
     Cases = None
 
 RACINE = Path(__file__).resolve().parents[1]
-
-
-class _Case(object):
-    def __init__(self, complet=True):
-        self.grid = SimpleNamespace(dictUnites={1: {"nom": "Journée"}})
-        self.IDindividu, self.IDfamille, self.IDunite = 51, 5, 1
-        self.date = datetime.date(2027, 1, 13)
-        self._complet = complet
-
-    def HasPlaceDisponible(self):
-        return not self._complet
-
-    def GetInfosPlaces(self):
-        return {1: {"nbrePlacesInitial": 1, "nbrePlacesRestantes": 0 if self._complet else 1}}
-
-
-@unittest.skipIf(Cases is None, "wxPython requis")
-class ConfirmationHorsCapaciteTests(unittest.TestCase):
-    def confirmer(self, case, reponse, ancien="attente", nouveau="reservation"):
-        boite = mock.MagicMock()
-        boite.return_value.ShowModal.return_value = reponse
-        with mock.patch.object(Cases.wx, "MessageDialog", boite):
-            ok = Cases.ConfirmerHorsCapacite(case, ancien, nouveau)
-        return ok, boite
-
-    def test_non_par_defaut_et_refus_sans_effet(self):
-        case = _Case()
-        ok, boite = self.confirmer(case, wx.ID_NO)
-        self.assertFalse(ok)
-        style = boite.call_args.args[3]
-        self.assertTrue(style & wx.NO_DEFAULT and style & wx.YES_NO)
-        self.assertIn(u"HORS CAPACITÉ", boite.call_args.args[1])
-        self.assertIn(u"1 place(s) au maximum, 1 déjà prise(s)", boite.call_args.args[1])
-        self.assertFalse(getattr(case.grid, "decisions_hors_capacite", []))
-
-    def test_oui_forcage_possible_et_trace(self):
-        case = _Case()
-        ok, _ = self.confirmer(case, wx.ID_YES)
-        self.assertTrue(ok)
-        self.assertEqual(case.grid.decisions_hors_capacite[0]["IDindividu"], 51)
-        self.assertEqual(case.grid.decisions_hors_capacite[0]["IDfamille"], 5)
-
-    def test_aucune_boite_s_il_reste_des_places(self):
-        ok, boite = self.confirmer(_Case(complet=False), wx.ID_NO)
-        self.assertTrue(ok)
-        boite.assert_not_called()
-
-    def test_aucune_boite_hors_passage_en_reservation(self):
-        for ancien, nouveau in (("reservation", "reservation"), ("attente", "refus"), ("reservation", "attente")):
-            ok, boite = self.confirmer(_Case(), wx.ID_NO, ancien, nouveau)
-            self.assertTrue(ok)
-            boite.assert_not_called()
-
-    def test_deux_types_de_cases_branches_et_trace_a_l_enregistrement(self):
-        source = (RACINE / "noethys" / "Ctrl" / "CTRL_Grille_cases.py").read_text(encoding="utf-8")
-        self.assertEqual(source.count("if ConfirmerHorsCapacite(self, ancienEtat, etat) == False :"), 2)
-        grille = (RACINE / "noethys" / "Ctrl" / "CTRL_Grille.py").read_text(encoding="utf-8")
-        i = grille.index("decisions_hors_capacite")
-        self.assertIn(u"Réservation confirmée hors capacité", grille[i:i + 800])
-        self.assertLess(i, grille.index("UTILS_Historique.InsertActions(listeAjoutsHistorique, DB=DB)"))
 
 
 @unittest.skipIf(Cases is None, "wxPython requis")
