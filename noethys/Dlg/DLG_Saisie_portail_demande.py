@@ -473,6 +473,15 @@ class Dialog(wx.Dialog):
             self.panel_bandeau, self.ctrl_grille, self.bouton_aide,
             self.bouton_automatique, self.bouton_manuel,
             self.bouton_fermer, self.scroll_contenu,
+            # RC12.1 (ergonomie) : le bloc « Traitement » est placé hors du
+            # panneau défilant ; ses contrôles restent donc enfants de la fiche.
+            self.box_traitement_staticbox, self.label_etat,
+            self.radio_attente, self.radio_validation,
+            self.ctrl_date_validation, self.image_email_reponse,
+            self.label_email_reponse, self.label_reponse, self.ctrl_reponse,
+            self.label_email, self.bouton_envoyer, self.bouton_editeur,
+            self.label_modele, self.ctrl_modele_email,
+            self.bouton_gestion_modeles,
         }
         for controle in tuple(self.GetChildren()):
             if controle not in controles_fixes:
@@ -640,7 +649,7 @@ class Dialog(wx.Dialog):
         self.SetMinSize((1010, 700))
 
     def __do_layout(self):
-        grid_sizer_base = wx.FlexGridSizer(rows=4, cols=1, vgap=10, hgap=10)
+        grid_sizer_base = wx.FlexGridSizer(rows=5, cols=1, vgap=10, hgap=10)
 
         # Bandeau
         sizer_bandeau = wx.BoxSizer(wx.VERTICAL)
@@ -747,16 +756,20 @@ class Dialog(wx.Dialog):
         grid_sizer_traitement.AddGrowableCol(1)
 
         box_traitement.Add(grid_sizer_traitement, 1, wx.ALL | wx.EXPAND, 10)
-        grid_sizer_contenu.Add(box_traitement, 0, wx.EXPAND, 0)
+        # RC12.1 (ergonomie) : le bloc « Traitement » (dont Envoyer / Éditeur)
+        # n'est plus dans le panneau défilant : toujours visible sans
+        # défilement. Ses contrôles ont la fenêtre pour parent ; placés dans le
+        # panneau défilant, ils se décalaient lors du défilement.
 
         grid_sizer_contenu.AddGrowableRow(0)
         grid_sizer_contenu.AddGrowableCol(0)
-        self.scroll_contenu.SetMinSize((-1, 460))
+        self.scroll_contenu.SetMinSize((-1, 230))
         self.scroll_contenu.SetScrollRate(8, 14)
         self.scroll_contenu.SetSizer(grid_sizer_contenu)
         self.scroll_contenu.FitInside()
         grid_sizer_base.Add(self.scroll_contenu, 1,
                             wx.LEFT | wx.RIGHT | wx.EXPAND, 10)
+        grid_sizer_base.Add(box_traitement, 0, wx.LEFT | wx.RIGHT | wx.EXPAND, 10)
 
         grid_sizer_base.Add(self.ctrl_grille, 1, wx.ALL | wx.EXPAND, 10)
 
@@ -776,6 +789,7 @@ class Dialog(wx.Dialog):
         grid_sizer_base.AddGrowableCol(0)
         self.Layout()
         UTILS_Dialogs.AjusteSizePerso(self, __file__)
+        UTILS_Dialogs.AjusterAZoneUtile(self)   # RC12.1 (ergonomie)
         self.CenterOnScreen()
 
     def Importation(self):
@@ -991,8 +1005,10 @@ class Dialog(wx.Dialog):
                 if DB.isNetwork == True :
                     req = req.replace("?", "%s")
                 DB.cursor.execute(req, (etat, reponse, traitement_date, self.track.email_date, self.track.IDaction))
-                if etat == "validation" and self.track.IDaction not in (None, "") :
-                    UTILS_Emails_acceptes.EffacerConfirmationsCompletes(DB, self.track.IDaction)
+                # RC12.1 : le suivi des notifications est CONSERVÉ après
+                # l'enregistrement (plus d'EffacerConfirmationsCompletes) : un
+                # message identique déjà accepté n'est jamais renvoyé sans
+                # confirmation explicite de l'opérateur.
                 DB.connexion.commit()
             except Exception as err:
                 try:
@@ -1605,6 +1621,16 @@ class Dialog(wx.Dialog):
                         resultat = traitement.Traiter()
                     if resultat and resultat.get("etat") is True:
                         self.track.EcritLog(_(u"Correction manuelle de la grille pour une demande déjà traitée."))
+                        # RC12.1 (A4) : la réponse suit les réservations
+                        # effectivement enregistrées (forçage compris).
+                        try:
+                            nouvelle = ReponseReservationsEnregistrees(self.track.IDaction)
+                        except Exception as err:
+                            nouvelle = None
+                            self.track.EcritLog(_(u"[ERREUR] Réponse non recalculée après la correction (%s) : vérifiez-la avant tout envoi.") % err)
+                        if nouvelle and nouvelle != self.ctrl_reponse.GetValue():
+                            self.ctrl_reponse.ChangeValue(nouvelle)
+                            self.track.EcritLog(_(u"Réponse mise à jour d'après la grille enregistrée : %s") % nouvelle)
                         self.ctrl_solde.MAJ(IDfamille=self.track.IDfamille)
                         self.MAJ_informations()
                         return True
@@ -1732,9 +1758,43 @@ class Dialog(wx.Dialog):
         else :
             nomDoc = False
 
+        cle_suivi = UTILS_Envoi_email.CleSuiviDemande(getattr(self.track, "IDaction", None), "reponse")
+        empreinte = UTILS_Emails_acceptes.EmpreinteDocument("reponse", IDmodele, self.ctrl_reponse.GetValue(), nomDoc != False)
+        renvoi_volontaire = False
+        if cle_suivi is not None and visible == False:
+            # RC12.1 : un message strictement identique déjà accepté pour toutes
+            # les adresses n'est renvoyé qu'après confirmation explicite.
+            # Une réponse modifiée (empreinte différente) reste un nouvel envoi.
+            try:
+                suivi = UTILS_Emails_acceptes.LireSuivi(cle_suivi)
+            except Exception:
+                suivi = None   # suivi illisible : EnvoiEmailFamille bloque l'envoi et le journalise
+            if (suivi is not None and suivi.complet and suivi.empreinte == empreinte
+                    and suivi.acceptees and not suivi.Bloquees()):
+                date_envoi = getattr(self.track, "email_date", None)
+                try:
+                    quand = (_(u" le %s") % (UTILS_Dates.DateDDEnFr(date_envoi) if hasattr(date_envoi, "strftime")
+                                              else UTILS_Dates.DateEngFr(str(date_envoi)))) if date_envoi else u""
+                except Exception:
+                    quand = u""
+                dlg = wx.MessageDialog(self, _(u"Ce message, identique, a déjà été accepté par le serveur d'envoi%s pour :\n%s\n\n"
+                                               u"Souhaitez-vous vraiment le renvoyer à ces adresses ?")
+                                       % (quand, u"\n".join(u"- " + a for a in sorted(suivi.acceptees))),
+                                       _(u"Message déjà envoyé"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION)
+                choix = dlg.ShowModal()
+                dlg.Destroy()
+                if choix != wx.ID_YES:
+                    self.track.EcritLog(_(u"Message identique déjà accepté : renvoi non confirmé, aucun email envoyé."))
+                    return None
+                renvoi_volontaire = True
         resultat = UTILS_Envoi_email.EnvoiEmailFamille(parent=self, IDfamille=self.track.IDfamille, nomDoc=nomDoc, categorie=self.categorie_email, listeAdresses=listeAdresses, visible=visible, log=self.track, CreationPDF=self.CreationPDF, IDmodele=IDmodele,
-                                                       cle_suivi=UTILS_Envoi_email.CleSuiviDemande(getattr(self.track, "IDaction", None), "reponse"),
-                                                       empreinte=UTILS_Emails_acceptes.EmpreinteDocument("reponse", IDmodele, self.ctrl_reponse.GetValue(), nomDoc != False))
+                                                       cle_suivi=cle_suivi, empreinte=empreinte, renvoi_volontaire=renvoi_volontaire)
+
+        if resultat is None:
+            # RC12.1 (C7) : annulation volontaire du choix des destinataires,
+            # qui n'est pas présentée comme un échec d'envoi.
+            self.track.EcritLog(_(u"Envoi annulé par l'opérateur : aucun email envoyé."))
+            return None
 
         # Mémorise la date de l'envoi de l'email -- uniquement en cas de succès réel
         if resultat == True :
@@ -1798,6 +1858,52 @@ class Dialog(wx.Dialog):
 
 
 # ----------------------------------------------------------------------------------------------
+
+def FormaterReponseReservations(nbre_reservations, nbre_attentes, nbre_refus=0):
+    """Même formulation que le traitement de la demande (« 1 réservation validée. »)."""
+    morceaux = []
+    if nbre_reservations == 1:
+        morceaux.append(_(u"1 réservation validée"))
+    elif nbre_reservations > 1:
+        morceaux.append(_(u"%d réservations validées") % nbre_reservations)
+    if nbre_attentes == 1:
+        morceaux.append(_(u"1 réservation en attente"))
+    elif nbre_attentes > 1:
+        morceaux.append(_(u"%d réservations en attente") % nbre_attentes)
+    if nbre_refus == 1:
+        morceaux.append(_(u"1 réservation refusée"))
+    elif nbre_refus > 1:
+        morceaux.append(_(u"%d réservations refusées") % nbre_refus)
+    if not morceaux:
+        return _(u"Aucune modification.")
+    if len(morceaux) == 1:
+        return morceaux[0] + u"."
+    return _(u"%s et %s.") % (u", ".join(morceaux[:-1]), morceaux[-1])
+
+
+def ReponseReservationsEnregistrees(IDaction):
+    """RC12.1 (A4) : réponse calculée sur l'état DURABLE des consommations
+    correspondant aux ajouts demandés (portail_reservations etat=1), après une
+    correction manuelle de la grille (forçage hors capacité compris)."""
+    if IDaction in (None, ""):
+        return None
+    DB = GestionDB.DB()
+    try:
+        req = """SELECT consommations.etat, COUNT(DISTINCT consommations.IDconso)
+        FROM portail_reservations
+        INNER JOIN inscriptions ON inscriptions.IDinscription = portail_reservations.IDinscription
+        INNER JOIN consommations ON consommations.IDindividu = inscriptions.IDindividu
+            AND consommations.IDactivite = inscriptions.IDactivite
+            AND consommations.date = portail_reservations.date
+        WHERE portail_reservations.IDaction = %d AND portail_reservations.etat = 1
+        GROUP BY consommations.etat;""" % int(IDaction)
+        DB.ExecuterReq(req)
+        etats = dict((etat, nbre) for etat, nbre in DB.ResultatReq())
+    finally:
+        DB.Close()
+    return FormaterReponseReservations(etats.get("reservation", 0) + etats.get("present", 0),
+                                       etats.get("attente", 0), etats.get("refus", 0))
+
 
 class Traitement():
     def __init__(self, parent=None, track=None, mode="automatique"):

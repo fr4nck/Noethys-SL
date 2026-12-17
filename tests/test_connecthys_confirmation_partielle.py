@@ -241,7 +241,8 @@ class CompatibiliteConnecthysTests(unittest.TestCase):
         noms = [a.arg for a in fonction.args.args]
         self.assertEqual(noms[:9], ["parent", "IDfamille", "nomDoc", "categorie", "listeAdresses", "visible", "log",
                                     "CreationPDF", "IDmodele"])
-        self.assertEqual(noms[9:], ["cle_suivi", "empreinte"])
+        # RC12.1 : renvoi_volontaire ajouté EN DERNIER (facultatif) ; ordre historique inchangé.
+        self.assertEqual(noms[9:], ["cle_suivi", "empreinte", "renvoi_volontaire"])
 
 
 if __name__ == "__main__":

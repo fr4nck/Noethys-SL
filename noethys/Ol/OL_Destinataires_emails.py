@@ -26,6 +26,30 @@ from Ctrl.CTRL_ObjectListView import FastObjectListView, ColumnDefn, Filter, CTR
 LISTE_EXTENSIONS = ["bmp", "doc", "docx", "gif", "jpeg", "jpg", "pdf", "png", "tous", "xls", "xlsx", "zip", "plusieurs",]
 
 
+def ChampsFusionSelection(donnees, informations=None):
+    """RC12.1 (A5) : {adresse: champs de fusion} pour les pages « familles » et
+    « individus » de la sélection des destinataires (DLG_Selection_mails).
+    Mêmes valeurs que les autres envois aux familles (UTILS_Infos_individus).
+    Une adresse partagée garde les champs de la première famille trouvée."""
+    paires = []
+    for code, mode in (("familles", "famille"), ("individus", "individu")):
+        page = (donnees or {}).get(code) or {}
+        for ID, adresse in zip(page.get("liste_ID", []) or [], page.get("liste_adresses", []) or []):
+            if ID is not None and adresse:
+                paires.append((mode, ID, adresse))
+    if not paires:
+        return {}
+    if informations is None:
+        import datetime
+        from Utils import UTILS_Infos_individus
+        informations = UTILS_Infos_individus.Informations(date_reference=datetime.date.today())
+    resultat = {}
+    for mode, ID, adresse in paires:
+        if adresse not in resultat:
+            resultat[adresse] = informations.GetDictValeurs(mode=mode, ID=ID, formatChamp=True)
+    return resultat
+
+
 class Track(object):
     def __init__(self, parent, dictDonnees={}):
         self.parent = parent
@@ -286,9 +310,20 @@ class ListView(FastObjectListView):
         self.memoire_donnees, listeAdresses = dlg.GetDonnees()
         dlg.Destroy()
         
+        # RC12.1 (A5) : les destinataires choisis dans l'éditeur (familles,
+        # individus) reçoivent leurs champs de fusion ; auparavant « champs »
+        # restait vide et AUCUN mot-clé n'était remplacé à l'envoi.
+        try:
+            champsParAdresse = ChampsFusionSelection(self.memoire_donnees)
+        except Exception as err:
+            champsParAdresse = {}
+            print("Champs de fusion des destinataires indisponibles : %s" % err)
         listeTemp = []
         for adresse in listeAdresses :
-            dictTemp = {"adresse":adresse, "pieces":[], "champs":{} }
+            champs = champsParAdresse.get(adresse, {})
+            if champs :
+                self.memoire_champs[adresse] = champs
+            dictTemp = {"adresse":adresse, "pieces":[], "champs":champs }
             listeTemp.append(dictTemp)
         self.SetDonnees(listeTemp)
 

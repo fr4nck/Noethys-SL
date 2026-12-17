@@ -64,6 +64,18 @@ def _precision(statut, cotisation, historique, sans_frequentation=None, familles
     return u", ".join(morceaux)
 
 
+def NomAffiche(noms, IDindividu):
+    """RC12.1 (A3) : nom à afficher pour un individu dans un libellé d'adhésion.
+    Prénom s'il existe ; sinon le nom (personne morale, section associative,
+    individu saisi sans prénom) ; en dernier recours « individu n°X ».
+    Jamais de libellé incomplet du type « Adhésion annuelle de  »."""
+    nom, prenom = noms.get(IDindividu, (u"", u"")) if IDindividu is not None else (u"", u"")
+    qui = (prenom or u"").strip() or (nom or u"").strip()
+    if not qui and IDindividu is not None:
+        qui = _(u"individu n°%d") % IDindividu
+    return qui
+
+
 def Entrees(situation, destinataire="interne"):
     """Entrées dédoublonnées par (famille, type, individu ou None si familial),
     au format historique :
@@ -96,6 +108,7 @@ def Entrees(situation, destinataire="interne"):
             cle = (l["IDfamille"], IDtype, ind)
             e = entrees.setdefault(cle, {"IDfamille": l["IDfamille"], "IDtype": IDtype, "nom": t.get("nom") or u"",
                                          "type": genre, "prenom": prenom if ind is not None else None,
+                                         "qui": NomAffiche(noms, ind) if ind is not None else None,
                                          "IDindividu": ind, "valide": "ok", "statut": None, "cotisation": None,
                                          "historique": [], "fin": None, "sans_frequentation": None})
             if valide == "pasok":
@@ -116,7 +129,7 @@ def Entrees(situation, destinataire="interne"):
         if e["type"] == "famille" or e["IDindividu"] is None:
             label = e["nom"]
         else:
-            label = _(u"%s de %s") % (e["nom"], e["prenom"])
+            label = _(u"%s de %s") % (e["nom"], e["qui"])
         if e["valide"] == "pasok":
             precision = _precision(e["statut"], e["cotisation"], e["historique"],
                                    situation.get("debut_controle") if e["sans_frequentation"] else None,
@@ -144,7 +157,7 @@ def LibellesIntegrite(situation):
             # Une seule ligne par anomalie (pas de doublon entre familles).
             fam = min(situation["familles_individus"].get(i["IDindividu"], ()) or [None])
         nom_type = (types.get(i.get("IDtype_cotisation")) or {}).get("nom") or _(u"Adhésion")
-        qui = noms.get(i["IDindividu"], (u"", u""))[1] if i["IDindividu"] else u""
+        qui = NomAffiche(noms, i["IDindividu"]) if i["IDindividu"] else u""
         label = _(u"%s n°%d%s : prestation n°%d introuvable") % (
             nom_type, i["IDcotisation"], (_(u" de %s") % qui) if qui else u"", i["IDprestation"])
         resultat.setdefault(fam, []).append(label)

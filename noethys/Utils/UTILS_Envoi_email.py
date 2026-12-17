@@ -53,7 +53,7 @@ def _TexteUtf8(valeur):
 
 
 
-def EnvoiEmailFamille(parent=None, IDfamille=None, nomDoc="", categorie="", listeAdresses=[], visible=True, log=None, CreationPDF=None, IDmodele=None, cle_suivi=None, empreinte=None):
+def EnvoiEmailFamille(parent=None, IDfamille=None, nomDoc="", categorie="", listeAdresses=[], visible=True, log=None, CreationPDF=None, IDmodele=None, cle_suivi=None, empreinte=None, renvoi_volontaire=False):
     """Envoie un document à la famille. Renvoie True seulement si TOUTES les
     adresses visées ont été acceptées par le serveur d'envoi.
 
@@ -62,14 +62,17 @@ def EnvoiEmailFamille(parent=None, IDfamille=None, nomDoc="", categorie="", list
     (même empreinte) ne reçoivent pas de nouveau le message ; une
     acceptation incertaine ou un suivi illisible bloque tout envoi
     automatique ; la même confirmation n'est jamais traitée deux fois en
-    même temps. Le suivi est conservé jusqu'à l'enregistrement de la
-    demande validée."""
+    même temps. RC12.1 : le suivi est conservé après l'enregistrement de la
+    demande ; un message identique déjà accepté n'est renvoyé que sur
+    confirmation explicite de l'opérateur (renvoi_volontaire=True).
+    Retourne None si l'opérateur annule le choix des adresses (ni succès,
+    ni échec d'envoi)."""
     if cle_suivi is not None and not visible:
         from Utils import UTILS_Emails_acceptes as Suivis
         try:
             with Suivis.Reserver(cle_suivi):
                 return _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses, log,
-                                               CreationPDF, IDmodele, cle_suivi, empreinte)
+                                               CreationPDF, IDmodele, cle_suivi, empreinte, renvoi_volontaire)
         except Suivis.EnvoiEnCours:
             if log : log.EcritLog(_(u"Cette confirmation est déjà en cours d'envoi : aucun second envoi simultané."))
             return False
@@ -85,7 +88,8 @@ def EnvoiEmailFamille(parent=None, IDfamille=None, nomDoc="", categorie="", list
     return resultat
 
 
-def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses, log, CreationPDF, IDmodele, cle_suivi, empreinte):
+def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses, log, CreationPDF, IDmodele, cle_suivi, empreinte,
+                            renvoi_volontaire=False):
     """ Envoi suivi adresse par adresse (CONNECTHYS-MAIL-MULTI-01) :
     - chaque destinataire reçoit son propre message (DLG_Mailer) ;
     - les adresses à transmettre sont écrites « en cours » AVANT l'envoi :
@@ -120,10 +124,18 @@ def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses,
                                 u"le message : aucune relance automatique.") % u", ".join(sorted(suivi.en_cours)))
         suivi.incertaines |= suivi.en_cours - suivi.acceptees
         suivi.en_cours = set()
+    if renvoi_volontaire and suivi.complet and not suivi.Bloquees():
+        # RC12.1 : renvoi d'un message identique déjà accepté, uniquement sur
+        # confirmation explicite de l'opérateur (jamais automatique).
+        if log : log.EcritLog(_(u"Renvoi volontaire confirmé par l'opérateur : le message déjà accepté est renvoyé "
+                                u"à toutes les adresses (%s).") % u", ".join(sorted(suivi.acceptees)))
+        suivi = Suivis.Suivi(empreinte=suivi.empreinte, visees=suivi.visees)
 
     if len(listeAdresses) == 0:
         listeAdresses = GetAdresseFamille(IDfamille)
-        if listeAdresses == False or len(listeAdresses) == 0:
+        if listeAdresses is False:
+            return None   # choix des adresses annulé par l'opérateur
+        if len(listeAdresses) == 0:
             return False
     visees, vues = [], set()
     for adresse in listeAdresses:
@@ -209,6 +221,34 @@ def _EnvoiEmailFamilleSuivi(parent, IDfamille, nomDoc, categorie, listeAdresses,
     return resultat
 
 
+# -- Classement commun des échecs d'envoi (RC12.1, A1) ------------------------
+# Un refus EXPLICITE du serveur prouve que le message n'a pas été accepté :
+# c'est un échec certain, qu'une nouvelle tentative peut viser. Seules les
+# véritables incertitudes de transmission (coupure, délai dépassé, exception
+# sans réponse du serveur après le début de l'envoi, arrêt du logiciel)
+# restent « incertaines » et ne sont jamais relancées automatiquement.
+ECHEC_CONNEXION = "connexion"   # rien n'a été transmis (connexion non établie)
+ECHEC_REFUS = "refus"           # refus explicite du serveur (SMTP 4xx/5xx, HTTP 4xx)
+ECHEC_INCERTAIN = "incertain"   # le serveur a peut-être accepté le message
+
+
+def ClasserEchecEnvoi(erreur, phase, detail=None):
+    """ Même règle pour l'envoi unique, le lot SMTP et le lot Mailjet. """
+    if phase == "connexion":
+        return ECHEC_CONNEXION
+    if isinstance(erreur, (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused)):
+        return ECHEC_REFUS
+    if isinstance(erreur, smtplib.SMTPDataError):
+        code = getattr(erreur, "smtp_code", None)
+        if isinstance(code, int) and 400 <= code < 600:
+            return ECHEC_REFUS
+    if isinstance(erreur, ErreurMailjet):
+        texte = detail if detail is not None else six.text_type(erreur)
+        if re.search(r"HTTP 4\d\d\b", texte or u""):
+            return ECHEC_REFUS
+    return ECHEC_INCERTAIN
+
+
 def _Destinataires(messages):
     return set((d or u"").strip().lower() for message in messages for d in getattr(message, "destinataires", []))
 
@@ -264,7 +304,11 @@ def _EnvoyerDocument(parent, IDfamille, nomDoc, categorie, listeAdresses, visibl
     # Recherche adresse famille
     if len(listeAdresses) == 0 :
         listeAdresses = GetAdresseFamille(IDfamille)
-        if listeAdresses == False or len(listeAdresses) == 0 :
+        if listeAdresses is False :
+            # RC12.1 (C7) : annulation volontaire du choix des adresses, qui
+            # n'est pas un échec d'envoi.
+            return None, None
+        if len(listeAdresses) == 0 :
             return False, None
 
     # DLG Mailer

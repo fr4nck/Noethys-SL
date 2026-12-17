@@ -330,7 +330,10 @@ class SauvegardeEchecTests(unittest.TestCase):
             self.echec_sql = False
             self.assertTrue(self.ui.Traitement())
         self.assertEqual(self.etat_sql()[0], "validation")
-        self.assertEqual(Suivis.Lire(complete), set())
+        # RC12.1 (persistance des notifications) : la finalisation conserve le
+        # suivi complet (ancien attendu RC12 : set(), suivi effacé).
+        self.assertEqual(Suivis.Lire(complete), {"a@example.test"})
+        self.assertTrue(Suivis.LireSuivi(complete).complet)
         self.assertEqual(Suivis.Lire(partielle), {"b@example.test"})
 
     def test_editions_simples_peuvent_etre_abandonnees_apres_rollback(self):

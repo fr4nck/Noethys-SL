@@ -36,6 +36,20 @@ from Ol import OL_Destinataires_emails
 from Ol import OL_Pieces_jointes_emails
 
 
+def _ValeurFusion(valeur):
+    """RC12.1 (A5) : valeur de fusion en texte, identique pour la vérification
+    et l'envoi ; un champ sans valeur devient une chaîne vide."""
+    if valeur is None:
+        return u""
+    if isinstance(valeur, datetime.date) and not isinstance(valeur, datetime.datetime):
+        return UTILS_Dates.DateDDEnFr(valeur)
+    if isinstance(valeur, six.binary_type):
+        return valeur.decode("utf-8", "replace")
+    if not isinstance(valeur, six.string_types):
+        return six.text_type(valeur)
+    return valeur
+
+
 def _FormateErreurMessagerie(err):
     """Retourne un détail d'erreur affichable sous Python 3.
 
@@ -554,16 +568,9 @@ class Dialog(wx.Dialog):
 
             erreur = etat["erreur"] or RuntimeError(_(u"Envoi interrompu."))
             detail = _FormateErreurMessagerie(erreur)
-            refus_mailjet = (
-                isinstance(erreur, UTILS_Envoi_email.ErreurMailjet)
-                and bool(re.search(r"HTTP 4\d\d\b", detail))
-            )
-            refus_smtp = isinstance(
-                erreur, (smtplib.SMTPRecipientsRefused,
-                         smtplib.SMTPDataError, smtplib.SMTPSenderRefused),
-            )
-            refus_explicit = (etat["phase"] == "envoi"
-                             and (refus_mailjet or refus_smtp))
+            # RC12.1 (A1) : règle commune aux envois unique, SMTP et Mailjet.
+            refus_explicit = (UTILS_Envoi_email.ClasserEchecEnvoi(erreur, etat["phase"], detail)
+                              == UTILS_Envoi_email.ECHEC_REFUS)
             if etat["phase"] == "connexion":
                 intro = _(u"La connexion au serveur de messagerie est impossible :")
                 conclusion = _(u"Vérifiez votre connexion internet ou les paramètres de votre adresse d'expédition.")
@@ -693,7 +700,13 @@ class Dialog(wx.Dialog):
 
                 erreur = etat["erreur"] or RuntimeError(_(u"Envoi SMTP non confirme."))
                 detail = _FormateErreurMessagerie(erreur)
-                retry_sur = etat["phase"] == "connexion"
+                # RC12.1 (A1) : un refus explicite du serveur (4xx/5xx) est un
+                # échec certain, retentable ; seule une vraie incertitude de
+                # transmission est « incertaine » (jamais relancée).
+                classe = UTILS_Envoi_email.ClasserEchecEnvoi(erreur, etat["phase"], detail)
+                retry_sur = classe != UTILS_Envoi_email.ECHEC_INCERTAIN
+                if classe == UTILS_Envoi_email.ECHEC_REFUS:
+                    detail = _(u"Refusé par le serveur de messagerie : le message n'a pas été accepté.\n") + detail
                 if not retry_sur:
                     self.listeIncertains.append(message)
                     detail = (_(u"Etat incertain : le serveur SMTP a peut-etre accepte le message. "
@@ -819,11 +832,9 @@ class Dialog(wx.Dialog):
                 detail = _FormateErreurMessagerie(erreur)
                 # Seules une connexion non établie et une réponse 4xx explicite
                 # prouvent ici que l'API n'a pas accepté le message.
-                refus_explicite = (
-                    isinstance(erreur, UTILS_Envoi_email.ErreurMailjet)
-                    and bool(re.search(r"HTTP 4\d\d\b", detail))
-                )
-                retry_sur = etat["phase"] == "connexion" or refus_explicite
+                # RC12.1 (A1) : même classement que l'envoi SMTP.
+                retry_sur = (UTILS_Envoi_email.ClasserEchecEnvoi(erreur, etat["phase"], detail)
+                             != UTILS_Envoi_email.ECHEC_INCERTAIN)
                 if not retry_sur:
                     self.listeIncertains.append(message)
                     detail = _(u"État incertain : Mailjet a peut-être accepté ce message. "
@@ -979,11 +990,7 @@ class Dialog(wx.Dialog):
             for motcle, valeur in CTRL_Editeur_email.GetChampsStandards().items():
                 texte = texte.replace(motcle, valeur)
             for motcle, valeur in dictChamps.items():
-                if valeur == None: valeur = u""
-                if type(valeur) == int: valeur = str(valeur)
-                if type(valeur) == bool: valeur = str(valeur)
-                if type(valeur) == datetime.date: valeur = UTILS_Dates.DateDDEnFr(valeur)
-                texte = texte.replace(motcle, valeur)
+                texte = texte.replace(motcle, _ValeurFusion(valeur))
 
             # Mémorisation du message
             message = UTILS_Envoi_email.Message(
@@ -1211,12 +1218,8 @@ class Dialog(wx.Dialog):
             for motcle, valeur in CTRL_Editeur_email.GetChampsStandards().items():
                 texte = texte.replace(motcle, valeur)
             for motcle, valeur in dictChamps.items() :
-                try :
-                    if valeur == None : valeur = u""
-                    if type(valeur) == int : valeur = str(valeur)
-                    texte = texte.replace(motcle, valeur)
-                except :
-                    pass
+                # RC12.1 (A5) : même conversion que pour l'envoi réel.
+                texte = texte.replace(motcle, _ValeurFusion(valeur))
             
             # Vérifie si champs non remplacés
             x = r"\{[A-Za-z0-9_]*?\}"

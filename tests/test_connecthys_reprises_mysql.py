@@ -254,7 +254,9 @@ class SuiviConnecthysMySQLTests(unittest.TestCase):
         Suivis.Enregistrer("portail_action_7_recu", Suivis.Suivi([A], [], None, False))
         from Dlg import DLG_Saisie_portail_demande as Demande
         hote = SimpleNamespace(track=SimpleNamespace(IDaction=7, email_date=None))
-        self.panne = r"DELETE\s+FROM\s+parametres"
+        # RC12.1 : plus de DELETE du suivi à l'enregistrement ; l'atomicité est
+        # éprouvée par une panne de l'UPDATE portail_actions (comme la variante SQLite).
+        self.panne = r"UPDATE\s+portail_actions"
         with mock.patch.object(Demande.wx, "MessageDialog"):
             self.assertFalse(Demande.Dialog.EnregistrerDemande(hote, "validation", u"Réponse", None))
         self.panne = None
@@ -262,7 +264,9 @@ class SuiviConnecthysMySQLTests(unittest.TestCase):
         self.assertTrue(self.suivi_brut())
         self.assertTrue(Demande.Dialog.EnregistrerDemande(hote, "validation", u"Réponse", None))
         self.assertEqual(self.lignes("SELECT etat FROM portail_actions WHERE IDaction=7"), [("validation",)])
-        self.assertEqual(self.suivi_brut(), [])
+        # RC12.1 (persistance) : suivi complet conservé (ancien attendu RC12 : []).
+        self.assertTrue(self.suivi_brut())
+        self.assertTrue(Suivis.LireSuivi(CLE).complet)
         self.assertEqual(Suivis.Lire("portail_action_7_recu"), {A})
         self.assertEqual(self.lignes("SELECT parametre FROM parametres WHERE categorie='portail'"), [("x",)])
 

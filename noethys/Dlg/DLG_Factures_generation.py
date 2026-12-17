@@ -23,6 +23,10 @@ from Dlg.DLG_Factures_generation_selection import Panel as Page2
 from Dlg.DLG_Factures_generation_actions import Panel as Page3
 
 
+# RC12.1 (ergonomie) : hauteur minimale d'une page quand l'écran est petit.
+HAUTEUR_MIN_PAGE = 300
+
+
 class Dialog(wx.Dialog):
     def __init__(self, parent):
         wx.Dialog.__init__(self, parent, -1, name="DLG_Facturation", style=wx.DEFAULT_DIALOG_STYLE|wx.RESIZE_BORDER|wx.MAXIMIZE_BOX|wx.MINIMIZE_BOX)
@@ -101,6 +105,18 @@ class Dialog(wx.Dialog):
         grid_sizer_base.Fit(self)
         self.Layout()
         self.SetMinSize(self.GetSize())
+        # RC12.1 (ergonomie) : la taille naturelle est calculée ; les pages
+        # peuvent maintenant se réduire (la page 1 défile) pour que Suite,
+        # Retour et Annuler restent visibles quand l'écran est petit.
+        # SetInitialSize() de la page 1 avait relevé sa hauteur minimale à sa
+        # hauteur naturelle : on lui rend sa hauteur minimale réductible.
+        for numPage in range(1, self.nbrePages + 1):
+            page = getattr(self, "page%d" % numPage)
+            mini = page.GetMinSize()
+            page.SetMinSize((mini[0], min(mini[1], HAUTEUR_MIN_PAGE)) if mini[1] > 0 else mini)
+        # RC12.1 (ergonomie) : jamais plus grand que la zone utile de l'écran
+        from Utils import UTILS_Dialogs
+        UTILS_Dialogs.AjusterAZoneUtile(self)
         self.CenterOnScreen()
 
     def Onbouton_aide(self, event):

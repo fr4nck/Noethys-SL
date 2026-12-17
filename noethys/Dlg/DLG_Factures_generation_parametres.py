@@ -23,6 +23,7 @@ from Utils import UTILS_Utilisateurs
 from Utils import UTILS_Gestion
 
 import GestionDB
+import wx.lib.scrolledpanel as scrolled
 
 
 class CTRL_Lot_factures(wx.Choice):
@@ -202,9 +203,12 @@ class CTRL_Famille(wx.Choice):
 # -----------------------------------------------------------------------------------------------------------------------
 
 
-class Panel(wx.Panel):
+class Panel(scrolled.ScrolledPanel):
+    """RC12.1 (ergonomie) : panneau défilant ; sur un petit écran (1366×768 à
+    125 %), les paramètres défilent au lieu de repousser Suite / Annuler hors
+    de l'écran. Inchangé quand l'écran est assez grand."""
     def __init__(self, parent):
-        wx.Panel.__init__(
+        scrolled.ScrolledPanel.__init__(
             self, parent, id=-1, name="DLG_Factures_generation_parametres", style=wx.TAB_TRAVERSAL)
         self.parent = parent
 
@@ -489,7 +493,11 @@ class Panel(wx.Panel):
         grid_sizer_base.Fit(self)
         grid_sizer_base.AddGrowableRow(0)
         grid_sizer_base.AddGrowableCol(1)
-        self.SetMinSize(self.GetSize())
+        taille = self.GetSize()
+        self.SetMinSize((taille[0], min(taille[1], 300)))
+        self.SetVirtualSize(taille)
+        self.SetupScrolling(scroll_x=False, scrollToTop=False)
+        self.SetInitialSize(taille)
 
     def OnBoutonLots(self, event):
         IDlot = self.ctrl_lot.GetID()

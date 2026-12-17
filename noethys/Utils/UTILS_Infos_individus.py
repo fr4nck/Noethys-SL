@@ -752,6 +752,9 @@ class Informations() :
         for IDfamille, dictValeurs in dictCotisations.items() :
             if IDfamille in self.dictFamilles :
                 self.dictFamilles[IDfamille]["COTISATIONS_MANQUANTES"] = dictValeurs["cotisations"]
+        # RC12.1 (A5) : champ sans valeur = texte vide, jamais le mot-clé brut.
+        for dictFamille in self.dictFamilles.values() :
+            dictFamille.setdefault("COTISATIONS_MANQUANTES", u"")
 
     def RecherchePiecesManquantes(self):
         """ Recherche des pièces manquantes """
@@ -759,6 +762,8 @@ class Informations() :
         for IDfamille, dictValeurs in dictPieces.items() :
             if IDfamille in self.dictFamilles :
                 self.dictFamilles[IDfamille]["PIECES_MANQUANTES"] = dictValeurs["pieces"]
+        for dictFamille in self.dictFamilles.values() :
+            dictFamille.setdefault("PIECES_MANQUANTES", u"")
     
     def RechercheQuestionnaires(self):
         """ Récupération des questionnaires familiaux et individuels """

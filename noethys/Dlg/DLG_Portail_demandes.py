@@ -242,6 +242,10 @@ class Dialog(wx.Dialog):
         grid_sizer_base.AddGrowableCol(0)
         self.Layout()
         UTILS_Dialogs.AjusteSizePerso(self, __file__)
+        # RC12.1 (ergonomie) : la liste (et une taille mémorisée) ne dépasse
+        # jamais la zone utile de l'écran ; « Commencer » et « Fermer » restent
+        # accessibles en 1366×768 à 125 %. Sans effet sur un écran assez grand.
+        UTILS_Dialogs.AjusterAZoneUtile(self)
         self.CenterOnScreen()
 
     def VerifierVentilation(self):

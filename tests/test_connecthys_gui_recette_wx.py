@@ -166,7 +166,9 @@ class RecetteConnecthysGraphique(unittest.TestCase):
         self.assertFalse(hasattr(d, "situation_titre"))
         self.assertEqual(d.panel_situation.GetWindowStyleFlag() & self.wx.BORDER_MASK,
                          self.wx.BORDER_NONE)
-        self.assertIs(d.box_traitement_staticbox.GetParent(), d.scroll_contenu)
+        # RC12.1 (E3) : le bloc « Traitement » (Envoyer / Editeur) est fixe,
+        # hors de la zone defilante (avant : enfant de scroll_contenu).
+        self.assertIs(d.box_traitement_staticbox.GetParent(), d)
 
         # Sur un ecran bas, faire defiler la zone metier en gardant toujours
         # les boutons de traitement dans la partie fixe du dialogue.
@@ -207,7 +209,8 @@ class RecetteConnecthysGraphique(unittest.TestCase):
 
         client_left, client_top = d.ClientToScreen((0, 0))
         client_width, client_height = d.GetClientSize()
-        for c in (d.bouton_automatique, d.bouton_manuel, d.bouton_fermer):
+        for c in (d.bouton_automatique, d.bouton_manuel, d.bouton_fermer,
+                  d.bouton_envoyer, d.bouton_editeur):  # RC12.1 (E3)
             rect = c.GetScreenRect()
             self.assertIs(c.GetParent(), d, "Bouton embarque dans la zone defilante")
             self.assertGreaterEqual(rect.GetLeft(), client_left - 2)
@@ -270,7 +273,9 @@ class RecetteConnecthysGraphique(unittest.TestCase):
     def test_05_calendrier_en_zone_defilante_sauvegarde_par_dialogue(self):
         """La correction petit ecran ne perd pas les evenements calendrier."""
         d = self.dialogue
-        self.assertIs(d.ctrl_date_validation.GetParent(), d.scroll_contenu)
+        # RC12.1 (E3) : le calendrier suit le bloc « Traitement » fixe (avant :
+        # scroll_contenu) ; ses evenements doivent toujours enregistrer.
+        self.assertIs(d.ctrl_date_validation.GetParent(), d)
         with mock.patch.object(d, "Sauvegarde", return_value=True) as enregistrer:
             d.ctrl_date_validation.OnDateChanged(None)
         enregistrer.assert_called_once_with()

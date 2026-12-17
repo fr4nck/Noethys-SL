@@ -285,8 +285,9 @@ class ListView(GroupListView):
             }
 
         # Liste des colonnes par défaut
-        liste_colonnes = ["horodatage", "etat", "traitement_date", "categorie", "nom", "description", "periode",
-                          "commentaire", "email_date", "notification", "reponse", "ville", "nom_groupe"]
+        # RC12.1 (ergonomie) : « Notification » à côté de l'état de la demande
+        liste_colonnes = ["horodatage", "etat", "notification", "traitement_date", "categorie", "nom", "description",
+                          "periode", "commentaire", "email_date", "reponse", "ville", "nom_groupe"]
 
         # Regroupement
         if self.regroupement != None :

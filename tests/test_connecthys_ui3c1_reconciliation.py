@@ -289,7 +289,10 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(self.ui.ctrl_grille.saves, 1)
         self.assertFalse(Marqueurs.EnAttente(7))
         self.assertEqual(self.etat_sql()[0], "validation")
-        self.assertEqual(precedent.Suivis.Lire(complet), set())
+        # RC12.1 (persistance des notifications) : la finalisation conserve le
+        # suivi complet (ancien attendu RC12 : set(), suivi effacé).
+        self.assertEqual(precedent.Suivis.Lire(complet), {"a@example.test"})
+        self.assertTrue(precedent.Suivis.LireSuivi(complet).complet)
         self.assertEqual(precedent.Suivis.Lire(partiel), {"b@example.test"})
         self.assertEqual(precedent.Suivis.LireSuivi(partiel).incertaines, {"c@example.test"})
 

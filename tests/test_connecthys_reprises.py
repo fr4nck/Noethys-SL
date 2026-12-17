@@ -302,10 +302,13 @@ class SuiviEtFinalisationTests(_BaseEnvoi):
         self.panne = None
         self.assertTrue(self.suivi_brut())
         self.assertEqual(self.lignes("SELECT etat FROM portail_actions WHERE IDaction=7"), [("attente",)])
-        # Enregistrement réussi : seuls les suivis complets de cette demande disparaissent.
+        # RC12.1 (persistance des notifications) : l'enregistrement réussi de la
+        # demande CONSERVE le suivi complet ; un message identique déjà accepté
+        # n'est plus renvoyé sans confirmation explicite après réouverture.
         self.assertTrue(Demande.Dialog.EnregistrerDemande(hote, "validation", u"Réponse", None))
         self.assertEqual(self.lignes("SELECT etat FROM portail_actions WHERE IDaction=7"), [("validation",)])
-        self.assertEqual(self.suivi_brut(), [])
+        self.assertTrue(self.suivi_brut())
+        self.assertTrue(Suivis.LireSuivi(CLE).complet)
         self.assertEqual(Suivis.Lire("portail_action_7_recu"), {A})
         self.assertTrue(Suivis.LireSuivi("portail_action_8_reponse").complet)
 

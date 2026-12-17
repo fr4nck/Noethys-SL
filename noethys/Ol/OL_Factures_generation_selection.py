@@ -176,12 +176,12 @@ class ListView(FastObjectListView):
         self.SetColumns([
             ColumnDefn(_(u"IDfamille"), "left", 0, "IDfamille", typeDonnee="entier"),
             ColumnDefn(_(u"Famille"), "left", 195, "nomSansCivilite", typeDonnee="texte"),#, isSpaceFilling=True),
+            ColumnDefn(_(u"Adhésion à régulariser"), "left", 230, "adhesion", typeDonnee="texte", imageGetter=GetImageAdhesion),  # RC12.1 (ergonomie) : visible sans défilement
             ColumnDefn(_(u"Total période"), "right", 85, "total", typeDonnee="montant", stringConverter=FormateMontant),
             ColumnDefn(_(u"Déjà réglé"), "right", 85, "ventilation", typeDonnee="montant", stringConverter=FormateMontant),
             ColumnDefn(_(u"Dû période"), "right", 85, "du_periode", typeDonnee="montant", stringConverter=FormateMontant, imageGetter=GetImageDuPeriode),
             ColumnDefn(_(u"Rep. impayés"), "right", 90, "total_reports", typeDonnee="montant", stringConverter=FormateMontant),
             ColumnDefn(_(u"Dû total"), "right", 85, "du_total", typeDonnee="montant", stringConverter=FormateMontant, imageGetter=GetImageDuTotal),
-            ColumnDefn(_(u"Adhésion à régulariser"), "left", 260, "adhesion", typeDonnee="texte", imageGetter=GetImageAdhesion),
         ])
         self.CreateCheckStateColumn(0)
         self.SetSortColumn(self.columns[2])
