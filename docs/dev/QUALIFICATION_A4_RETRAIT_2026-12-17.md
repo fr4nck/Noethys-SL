@@ -1,6 +1,6 @@
 # Qualification ciblée — retrait de la confirmation A4 (décision « Réservations » du 17/12/2026)
 
-**Statut : préparée.** Le correctif est sur `wx` @ `55b816fd`. **Aucun candidat n'est construit et rien n'est publié.** La prerelease `noethys-sl-0.1.0-rc.12.1` (`3b7742fd`) reste inchangée.
+**Statut : candidat `0.1.0-rc.12.2` construit et recetté (§ 6) — en attente de l'accord de la direction avant toute publication.** Le correctif est sur `wx` @ `55b816fd`. **Aucun candidat n'est construit et rien n'est publié.** La prerelease `noethys-sl-0.1.0-rc.12.1` (`3b7742fd`) reste inchangée.
 
 Références :
 - [décision fonctionnelle permanente](../governance/DECISION_RESERVATIONS_CAPACITE_2026-12-17.md) ;
@@ -59,3 +59,36 @@ Les preuves des autres parcours (C1, C4, cas incertain) sur `3b7742fd` restent v
   - **correction** : le test vérifie désormais l'absence de boîte après un succès, en gardant la boîte d'échec et la mémorisation de la date (10/10 OK).
 - **Suite complète sur `5acf9354`** (`suite-complete-sqlite-5acf9354.log`) : 3620 tests ; il ne reste que les 21 échecs d'environnement connus de `test_ui432g_lanceur_recette`, identiques à la référence. **Aucune régression.**
 - Arrêt du processus Python à la fermeture après la fin de la suite (segfault de nettoyage wx) : les résultats étaient déjà écrits.
+
+## 6. Candidat officiel 0.1.0-rc.12.2 (17/12/2026)
+
+**Identification**
+- Commit `1e17e1f204b1cea4f1e8d2f07bdbc641003bae39` sur `wx`, marqueur `[candidate rc12.2]`.
+- Run GitHub Actions **50036935542** (workflow existant `noethys-sl-rc12-windows.yml`) : succès, aucun contrôle retiré.
+- `Noethys-SL-0.1.0-rc.12.2-Setup.exe` : `31350fe4bb59b599d5be27377e4af5a56b937cce8c0ed39084e6b5c44cb9faf0`.
+- `Noethys-SL-0.1.0-rc.12.2-Windows-portable.zip` : `10b8b98a44a0e9f062c8319d23c6d752997c8e115585159396176bd1040de4ab`.
+- Empreintes recalculées après téléchargement : identiques à `SHA256SUMS.txt` ; `BUILD-INFO.txt` cite le commit et la version publique 0.1.0-rc.12.2.
+
+**Contrôles**
+
+| Contrôle | Résultat |
+|---|---|
+| Candidat Windows (tests ciblés, dont `test_directive_utilisateur_maitre_a_bord` et `test_vanilla_mailjet_email_confirmation` ; build ; Setup installé ; portable ; provenance) | run 50036935542 : succès |
+| CI rapide | run 50036935213 : succès |
+| MySQL Connecthys 5.7 jetable | run 50037007336 : succès |
+| MySQL 5.7.44 local (19 modules) | 216/216 OK (1 ignoré volontairement) |
+| MariaDB 11.8.6 local (19 modules) | 216/216 OK (1 ignoré volontairement) |
+| Tests `test_noethys_sl_*` (changelog, workflows, adhésions…) | 1727 OK |
+
+**Recette graphique sur le portable officiel** (fichier fictif « Recette » restauré, capture SMTP locale, session console)
+
+| Scénario | Résultat |
+|---|---|
+| C8 — traitement **automatique** d'une demande sur l'activité complète (13/01/2027, 1 place prise par Hugo) | Léo placé **en attente** ; fiche « 1 réservation en attente. » (point 1) |
+| V4-C8 — reprise **manuelle** attente → « Réservation » | 6 contrôles OK : **aucune boîte** ; Léo en réservation ; Hugo conservé ; historique d'origine seulement ; aucune mention « capacité » ; fiche « 1 réservation validée. » (points 2 à 5) |
+
+- Preuves : `F:\Dev\Noethys-SL-qualif-bdd\recette-rc121\preuves-officiel-1e17e1f2\` ; manifeste `MANIFESTE_RC12_2_1e17e1f2_PREUVES.sha256` (20 fichiers, `b35a3f5c…ce00`).
+- **Non joué graphiquement** : la saisie d'une *nouvelle* consommation sur une unité complète avec « Blocage si complet ». Ce code n'est pas modifié (point 6) ; le test `test_parametre_historique_blocage_si_complet_inchange` en garde la valeur par défaut.
+- Capture SMTP arrêtée, Noethys fermé, aucun courriel réel.
+
+**Publication : aucune.** La prerelease `noethys-sl-0.1.0-rc.12.1` est inchangée. REPRISE=PASS (artefact, preuves et manifeste sur disque persistant).
