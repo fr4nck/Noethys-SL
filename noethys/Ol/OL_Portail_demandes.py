@@ -211,11 +211,9 @@ class ListView(GroupListView):
                 suivi = suivis.get(action["IDaction"])
                 if suivi is not None and not isinstance(suivi, Exception) and suivi.EstVide() :
                     suivi = None
-                etat = UTILS_Emails_acceptes.EtatNotification(suivi, action["email_date"])
-                if etat["statut"] != UTILS_Emails_acceptes.NOTIF_AUCUNE :
-                    action["notification"] = etat["libelle"]
-                    if etat["statut"] == UTILS_Emails_acceptes.NOTIF_COMPLETE and len(etat["acceptees"]) > 1 :
-                        action["notification"] += u" (%d)" % len(etat["acceptees"])
+                libelle = UTILS_Emails_acceptes.LibelleColonneNotification(suivi, action["email_date"])
+                if libelle :
+                    action["notification"] = libelle
 
         listeListeView = []
         for action in listeActions :

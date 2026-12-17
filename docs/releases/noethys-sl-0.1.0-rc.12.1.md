@@ -13,6 +13,7 @@ Le contenu de la RC12 est repris sans changement (voir `noethys-sl-0.1.0-rc.12.m
 - **Suivi conservé.** Le suivi des notifications est conservé après la fermeture de la demande, au redémarrage et sur un autre poste.
 - **Renvoi d'un message identique.** Un message identique déjà accepté n'est renvoyé qu'après une confirmation explicite, et ce renvoi volontaire est tracé. Une réponse modifiée reste un nouvel envoi.
 - **Annulation du choix des adresses.** Pour les inscriptions et les autres catégories qui proposent ce choix, l'annulation n'est plus présentée comme un échec.
+- **Envoi réussi silencieux (décision du 17/12/2026).** Un envoi accepté pour toutes les adresses n'affiche plus de boîte ; il reste tracé dans le journal d'évènements. Seul un envoi en échec ou à vérifier est signalé, en ne citant que les adresses concernées. La colonne « Notification » reste vide quand tout est accepté, et la fiche affiche alors « Email de réponse envoyé le … ».
 
 ### Réservations — décision humaine hors capacité (A4)
 

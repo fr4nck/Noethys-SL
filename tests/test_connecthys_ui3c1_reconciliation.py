@@ -252,8 +252,16 @@ class ReconciliationTests(unittest.TestCase):
                   "assert m.EnAttente(7); "
                   "jeton, reprise=m.Commencer(7, avec_origine=True); "
                   "assert reprise and len(jeton)==32")
+        # Environnement d'import explicite : le processus neuf voit tests/ et
+        # noethys/ quel que soit le lanceur (unittest local, CI, découverte).
+        import os
+        tests_dir = os.path.dirname(os.path.abspath(__file__))
+        chemins = [tests_dir, os.path.join(os.path.dirname(tests_dir), "noethys")]
+        if os.environ.get("PYTHONPATH"):
+            chemins.append(os.environ["PYTHONPATH"])
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(chemins))
         resultat = subprocess.run([sys.executable, "-c", script, self.base.chemin],
-                                  capture_output=True, text=True, timeout=20)
+                                  capture_output=True, text=True, timeout=20, env=env)
         self.assertEqual(resultat.returncode, 0, resultat.stderr)
         self.assertEqual(self.quantites_sql(), [(101, 1), (102, 1)])
     def test_succes_complet_retire_marqueur_apres_commit_et_interdit_track_perime(self):

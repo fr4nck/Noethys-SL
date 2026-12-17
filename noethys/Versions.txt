@@ -4,6 +4,7 @@ Version Noethys SL 0.1.0 RC12.1 (17/12/2026) :
 - Connecthys : une transmission réellement incertaine (coupure, délai dépassé, arrêt du logiciel) reste « à vérifier » et n'est jamais relancée automatiquement.
 - Connecthys : suivi des notifications conservé après fermeture de la demande ; un message identique déjà accepté n'est renvoyé qu'après confirmation explicite ; une réponse modifiée reste un nouvel envoi.
 - Connecthys : l'annulation du choix des adresses n'est plus présentée comme un échec d'envoi.
+- Connecthys : un envoi réussi n'affiche plus de message ; seuls les envois en échec ou à vérifier sont signalés, avec les seules adresses concernées, dans la fiche et dans la colonne « Notification ».
 - Réservations : un forçage hors capacité demande une confirmation explicite, est tracé dans l'historique et met à jour la réponse de la demande.
 - Adhésions : libellés complets pour les personnes morales, les sections associatives et les individus sans prénom.
 - Courriels : les champs de fusion sont remplacés pour les destinataires choisis dans l'éditeur ; un champ sans valeur est laissé vide.

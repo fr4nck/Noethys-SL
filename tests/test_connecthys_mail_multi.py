@@ -424,13 +424,26 @@ class StatutNotificationTests(unittest.TestCase):
     def test_libelles_ne_confondent_jamais_acceptation_et_remise(self):
         import datetime
         etat = Suivis.EtatNotification(Suivis.Suivi([A, B], [], None, True))
-        texte = Suivis.TexteNotification(etat, datetime.date(2026, 12, 15))
-        self.assertEqual(texte, u"Notification acceptée par le serveur d'envoi le 15/12/2026 (2 destinataires) ; "
-                                u"remise non confirmée")
+        # RC12.1 (décision du 17/12/2026) : un envoi entièrement accepté n'est plus signalé.
+        self.assertEqual(etat["statut"], Suivis.NOTIF_COMPLETE)
+        self.assertEqual(Suivis.TexteNotification(etat, datetime.date(2026, 12, 15)), u"")
         for statut_suivi in (Suivis.Suivi([A], [B], None, False), Suivis.Suivi([A], [], None, False, echecs=[B]),
                              Suivis.Suivi([], [], None, False, en_cours=[A])):
             texte = Suivis.TexteNotification(Suivis.EtatNotification(statut_suivi))
             self.assertNotRegex(texte.lower(), r"livr|remise effectu|reçu par")
+
+    def test_colonne_de_la_liste_ne_signale_que_les_envois_non_aboutis(self):
+        # RC12.1 (décision du 17/12/2026)
+        L = Suivis.LibelleColonneNotification
+        self.assertEqual(L(None), u"")
+        self.assertEqual(L(Suivis.Suivi([A, B], [], None, True)), u"")
+        self.assertEqual(L(None, email_date=object()), u"")
+        self.assertEqual(L(Suivis.Suivi([A], [], None, False, echecs=[B])), u"Notification partielle")
+        self.assertEqual(L(Suivis.Suivi([], [], None, False, echecs=[B])), u"Notification en échec")
+        self.assertEqual(L(Suivis.Suivi([A], [B], None, False)), u"Notification à vérifier")
+        self.assertEqual(L(Suivis.SuiviIllisible("x")), u"Suivi illisible")
+        source = (RACINE / "noethys" / "Ol" / "OL_Portail_demandes.py").read_text(encoding="utf-8")
+        self.assertIn("LibelleColonneNotification(", source)
 
     def test_statuts(self):
         E = Suivis.EtatNotification
@@ -580,8 +593,20 @@ class EcranDemandeTests(unittest.TestCase):
     def test_compte_rendu_par_destinataire(self):
         etat = Suivis.EtatNotification(Suivis.Suivi([A], [C], None, False, echecs=[B]))
         texte = self.D._DetailNotification(etat)
-        for attendu in (A, B, C, u"En échec", u"incertaine", u"n'est pas modifié"):
+        for attendu in (B, C, u"En échec", u"incertaine", u"n'est pas modifié"):
             self.assertIn(attendu, texte)
+        # RC12.1 (décision du 17/12/2026) : les adresses acceptées ne sont plus énumérées.
+        self.assertNotIn(A, texte)
+        self.assertEqual(self.D._DetailNotification(Suivis.EtatNotification(Suivis.Suivi([A, B], [], None, True))), u"")
+
+    def test_succes_silencieux_echec_signale(self):
+        # RC12.1 (décision du 17/12/2026) : aucune boîte après un envoi réussi ; une boîte d'erreur après un échec.
+        retour, _, modale = self.envoyer(self.fausse_dialog(), self.selection([A, B]), resultat=True)
+        self.assertTrue(retour)
+        self.assertEqual(modale.call_count, 0)
+        retour, _, modale = self.envoyer(self.fausse_dialog(), self.selection([A, B]), resultat=False)
+        self.assertFalse(retour)
+        self.assertEqual(modale.call_count, 1)
 
 
 class DlgMailerContratTests(unittest.TestCase):

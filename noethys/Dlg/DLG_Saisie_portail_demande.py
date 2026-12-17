@@ -320,12 +320,13 @@ def _EtatNotificationDemande(track):
 
 
 def _DetailNotification(etat):
-    """ Compte rendu par destinataire, affiché après un envoi. """
+    """ Compte rendu affiché après un envoi NON abouti : seules les adresses
+    en échec ou à vérifier sont citées (RC12.1, décision de la direction du
+    17/12/2026 : un envoi réussi ne fait l'objet d'aucune boîte ni mention,
+    plusieurs dizaines de réservations pouvant être traitées par jour). """
     if etat is None:
         return u""
     lignes = []
-    if etat["acceptees"]:
-        lignes.append(_(u"Acceptée(s) par le serveur d'envoi : %s") % u", ".join(etat["acceptees"]))
     if etat["echecs"]:
         lignes.append(_(u"En échec : %s\nUn nouveau clic sur « Envoyer » ne visera que les adresses non encore acceptées.")
                       % u", ".join(etat["echecs"]))
@@ -1814,12 +1815,12 @@ class Dialog(wx.Dialog):
             detail = _DetailNotification(etat)
             if etat is not None:
                 self.MAJ_email_date()
-            if resultat == True :
-                dlg = wx.MessageDialog(self, _(u"L'Email a été accepté par le serveur d'envoi.\n\nNoethys ne vérifie pas sa remise effective au destinataire.") + detail, _(u"Envoi de l'Email"), wx.OK | wx.ICON_INFORMATION)
-            else :
+            # RC12.1 (décision du 17/12/2026) : succès silencieux (trace dans le journal d'évènements
+            # par EnvoiEmailFamille) ; seul un envoi non abouti est signalé.
+            if resultat != True :
                 dlg = wx.MessageDialog(self, _(u"L'envoi de l'Email a échoué.") + detail, _(u"Envoi de l'Email"), wx.OK | wx.ICON_ERROR)
-            dlg.ShowModal()
-            dlg.Destroy()
+                dlg.ShowModal()
+                dlg.Destroy()
 
         return resultat
 

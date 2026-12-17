@@ -285,20 +285,25 @@ def EtatNotification(suivi, email_date=None):
             "echecs": echecs, "a_verifier": a_verifier, "visees": list(suivi.visees)}
 
 
+def LibelleColonneNotification(suivi, email_date=None):
+    """ Colonne « Notification » de la liste des demandes. RC12.1 (décision de
+    la direction du 17/12/2026) : vide quand aucune notification n'a été faite
+    ou quand toutes les adresses ont été acceptées ; seuls les envois non
+    aboutis (partiel, échec, à vérifier, suivi illisible) sont signalés. """
+    etat = EtatNotification(suivi, email_date)
+    if etat["statut"] in (NOTIF_AUCUNE, NOTIF_COMPLETE):
+        return u""
+    return etat["libelle"]
+
+
 def TexteNotification(etat, email_date=None):
     """ Libellé factuel de l'état des notifications (écran de traitement des
-    demandes) ; chaîne vide si aucune notification. """
+    demandes) ; chaîne vide si aucune notification ou si toutes les adresses
+    ont été acceptées (RC12.1 (décision du 17/12/2026) : seuls les envois non aboutis sont signalés,
+    la fiche affiche alors la date d'envoi d'origine Noethys). """
     statut = etat["statut"]
-    if statut == NOTIF_AUCUNE:
+    if statut in (NOTIF_AUCUNE, NOTIF_COMPLETE):
         return u""
-    if statut == NOTIF_COMPLETE:
-        texte = u"Notification acceptée par le serveur d'envoi"
-        if email_date is not None:
-            texte += u" le %s" % email_date.strftime("%d/%m/%Y")
-        n = len(etat["acceptees"])
-        if n > 1:
-            texte += u" (%d destinataires)" % n
-        return texte + u" ; remise non confirmée"
     if statut == NOTIF_ILLISIBLE:
         return u"Suivi des notifications illisible : vérifiez l'historique des emails"
     total = len(set(etat["visees"]) | set(etat["acceptees"]) | set(etat["echecs"]) | set(etat["a_verifier"]))
