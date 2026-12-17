@@ -170,14 +170,18 @@ class ConfirmationEnvoiManuelTests(unittest.TestCase):
         frame.MAJ_email_date = lambda: None
         return frame
 
-    def test_clic_manuel_succes_affiche_une_confirmation_et_memorise_email_date(self):
+    def test_clic_manuel_succes_silencieux_et_memorise_email_date(self):
+        """Décision de la direction du 17/12/2026 (RC12.1) : un envoi réussi
+        n'affiche plus de boîte (trace dans le journal d'évènements) ; seul
+        un envoi non abouti est signalé (test suivant). Remplace l'ancienne
+        exigence d'une confirmation de succès (#393)."""
         frame = self._construire_fausse_dialog()
         with mock.patch.object(DLG_Saisie_portail_demande.UTILS_Envoi_email, "EnvoiEmailFamille", return_value=True):
             with mock.patch.object(wx.MessageDialog, "ShowModal", return_value=wx.ID_OK) as show_modal:
                 resultat = DLG_Saisie_portail_demande.Dialog.Envoyer(frame, visible=False)
 
         self.assertTrue(resultat)
-        self.assertTrue(show_modal.called, "Aucune confirmation affichée pour un clic manuel réussi")
+        self.assertFalse(show_modal.called, "Une boîte a été affichée pour un clic manuel réussi")
         self.assertIsNotNone(frame.track.email_date)
 
     def test_clic_manuel_echec_affiche_lechec_et_ne_memorise_pas_email_date(self):
