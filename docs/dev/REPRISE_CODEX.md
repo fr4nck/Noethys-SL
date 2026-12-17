@@ -2,7 +2,17 @@
 
 ## Candidat RC12.1 (corrections de recette RC12) — GO de qualification finale, commits `wx` (17/12/2026)
 
-**État au 17/12/2026, 09:40 : qualification terminée, en attente du GO de publication.**
+**État au 17/12/2026, 10:20 : candidat de remplacement `3b7742fd` qualifié ; en attente de l'accord final de publication.**
+
+- Décision de la direction : un envoi réussi est silencieux, et seuls les envois non aboutis sont signalés, sans citer les adresses acceptées. Commits `be37e989` et `3b7742fd` sur `wx`, en fast-forward.
+- Candidat : run 50012680284. Setup `6ca07804…e157` ; portable `77bf69a9…e72d`. Empreintes vérifiées.
+- **`c7c70137` est REMPLACÉ et ne doit pas être publié.**
+- CI : candidat, CI rapide, Connecthys isolée et MySQL Connecthys 5.7 en succès. En local, MySQL 5.7.44 et MariaDB 11.8.6 passent 216/216.
+- Recette graphique : V3-C1, V3-C4, V3-C5 et V3-C5-fin conformes, avec aucune adresse acceptée dans les boîtes. Preuves dans `recette-rc121\preuves-officiel-3b7742fd`.
+- Paquet prêt sans publication : `F:\Dev\Noethys-SL-qualif-bdd\publication-rc121-3b7742fd\`.
+- Prochaine étape, après accord seulement : publier la prerelease depuis le run 50012680284, puis faire un report qualifié vers `main` et `qt`.
+
+*Historique :* ancien état de 09:40, qualification terminée sur `c7c70137`, en attente du GO de publication.
 
 - Candidat officiel `c7c70137` (run 50000423560, artefact 17092044569) : empreintes du Setup et du portable revérifiées OK.
 - Recette graphique finale rejouée proprement : F7, F10 et R2 rejoués. Écarts restants : lecture de l'outil (C4), méthode de l'outil (E1–E4), double-clic connu (F10).

@@ -1,6 +1,43 @@
 # Bilan final de qualification — Noethys SL 0.1.0-rc.12.1 (17/12/2026)
 
-Statut : **qualification terminée, en attente du GO de publication de la direction.** Rien n'a été publié. Les corrections n'ont pas été reportées vers `main` ni vers `qt`. Les verdicts métier reviennent à la direction ; ce bilan rapporte des contrôles, sans valider à sa place.
+> **Mise à jour du 17/12/2026, 10:20 — candidat de remplacement `3b7742fd`.** Le candidat `c7c70137` (run 50000423560) est **REMPLACÉ** et ne doit pas être publié. Voir le § 0 ; les §§ 1 à 7 décrivent la qualification de `c7c70137`, dont les preuves restent valables pour les parcours que ce remplacement ne touche pas.
+
+## 0. Candidat de remplacement `3b7742fd` (décision de la direction du 17/12/2026)
+
+**Demande** : un envoi réussi ne doit plus afficher de message ; seuls les envois non aboutis sont signalés, sans citer les adresses déjà acceptées ; la colonne « Notification » n'affiche rien quand tout est accepté.
+
+| Élément | Valeur |
+|---|---|
+| Commits `wx` | `be37e989` (succès silencieux, colonne, en-tête, environnement d'import du test de réconciliation) puis `3b7742fd` (compte rendu de lot sans éditeur : adresses acceptées non énumérées) ; fast-forward depuis `e914c1c0` ; `main` `8e60674f` et `qt` `ea441d12` inchangés |
+| Version | `0.1.0-rc.12.1` (inchangée) ; `Versions.txt` et la note de version complétés |
+| Run candidat | 50012680284 (succès, toutes les étapes exécutées) ; artefact 17097358261 (expire le 16/01/2027) ; la construction de `be37e989` a été annulée par la poussée suivante |
+| Setup | `6ca07804f568b8a83efd9c48db52b30792252afd9f7b346464cc43692344e157` |
+| Portable (ZIP à publier) | `77bf69a9e0033172f71c0516a7f52c762b58094bc4f37582d09c32232fd2e72d` |
+| `Noethys.exe` du portable | `cae10c257c32fbf2ef9d2ef2e4b81d0e889693cb7641cfaeb553a88f7a1e1353` |
+| Provenance | `QUALIFICATION-RC12.1.json` : `source_sha` `3b7742fd…`, run 50012680284, `production_authorized: false` ; `sha256sum -c` OK sur le Setup et le portable téléchargés |
+| Autres runs CI sur `3b7742fd` | CI rapide 50012680387, Connecthys isolée 50012680397, MySQL Connecthys 5.7 jetable 50012807105 (déclenché manuellement : son filtre de chemins ne couvrait pas ces fichiers) : tous en succès |
+| Qualification locale | MySQL 5.7.44 : 216/216 ; MariaDB 11.8.6 : 216/216 (1 test volontairement ignoré, comme ce matin) ; tests de notification, Connecthys et RC12.1 : OK |
+| Test de réconciliation | `test_marqueur_visible_depuis_un_processus_neuf…` : le sous-processus reçoit explicitement `tests/` et `noethys/` dans `PYTHONPATH` ; ses vérifications sont inchangées ; 31/31 OK |
+
+**Recette graphique du candidat `3b7742fd`** (portable officiel, fichier fictif « Recette » restauré au départ, capture SMTP locale, une seule instance) :
+
+| Parcours | Résultat de l'outil |
+|---|---|
+| V3-C1 — envoi réussi à 2 adresses | 6 OK : 2 messages reçus ; **aucune boîte** ; en-tête « Email de réponse envoyé le 17/12/2026 » ; trace dans le journal d'évènements ; colonne « Notification » **vide** ; demande « Traité » |
+| V3-C4 — échec partiel (Luc accepté, Eva refusée) | 12 OK : les boîtes ne citent qu'Eva, **jamais Luc** (nouvelle tentative comprise) ; compte rendu de lot « 1 Email(s) accepté(s)… » sans adresse acceptée ; en-tête « Notification partielle : 1/2 acceptée(s) ; en échec : refus.eva… » ; nouvelle tentative vers Eva seule ; colonne « Notification partielle » |
+| V3-C5 + V3-C5-fin — cas incertain (arrêt brutal pendant l'envoi) et reprise | 1 + 6 OK : « Notification à vérifier » après relance ; aucun renvoi automatique ; la boîte ne cite que les adresses à vérifier (Béa, Chantal), **jamais Alain** (accepté) ; après modification de la réponse, Alain reçoit le nouveau document **une seule fois** ; Béa et Chantal toujours exclues ; « à vérifier » maintenu ; demande « Traité » |
+
+Limite d'environnement (identique à la v2) : la capture locale ne traite qu'un message à la fois. Elle a retenu Béa pendant 180 s, ce qui a fait expirer deux connexions vers Alain. Il a donc fallu deux « Reessayer », gestes d'opérateur, avant l'envoi effectif. Le script V3-C5 s'est arrêté sur la deuxième boîte de nouvel essai, puis V3-C5-fin a terminé les contrôles.
+
+**Constat soumis à la direction** : un envoi partiel affiche encore **trois boîtes successives**, toutes sans adresse acceptée : la boîte de nouvel essai, le compte rendu de lot, puis l'échec de la fiche. Les libellés sans accents de la boîte de nouvel essai (« Reessayer », « Arreter », « confirme ») sont antérieurs à ce changement. Ces deux points n'ont pas été modifiés.
+
+**Preuves** : `F:\Dev\Noethys-SL-qualif-bdd\recette-rc121\preuves-officiel-3b7742fd` (manifeste `MANIFESTE_RC12_1_3b7742fd_PREUVES.sha256`, 60 fichiers, SHA-256 `a7f69244242a5111cf78293252c2992961075528dd35e625952edebf3e348e6f`).
+
+**Paquet exact à publier, préparé sans publication** : `F:\Dev\Noethys-SL-qualif-bdd\publication-rc121-3b7742fd\`. Il contient le ZIP portable, le Setup, `SHA256SUMS.txt`, `QUALIFICATION-RC12.1.json`, `BUILD-INFO.txt`, la note de version et `REMPLACE.txt`. **En attente de l'accord final de la direction** avant toute publication ou tout déploiement.
+
+---
+
+Statut (candidat `c7c70137`, désormais remplacé) : qualification terminée. Rien n'a été publié. Les corrections n'ont pas été reportées vers `main` ni vers `qt`. Les verdicts métier reviennent à la direction ; ce bilan rapporte des contrôles, sans valider à sa place.
 
 ## 1. Candidat officiel
 
